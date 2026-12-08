@@ -17,9 +17,22 @@
     return detect.scoreImage({ width: Math.min(r.width, img.naturalWidth || r.width), height: Math.min(r.height, img.naturalHeight || r.height), src: img.currentSrc || img.src, alt: img.alt })
   }
   const absolute = (u) => { try { return u ? new URL(u, location.href).href : '' } catch { return '' } }
-  function pageInfo() {
+  const metaPrice = () => detect.parsePrice(meta('product:price:amount') || meta('og:price:amount'), meta('product:price:currency') || meta('og:price:currency') || undefined)
+  // every Shopify product page also answers at <path>.js with the price in cents
+  async function shopifyPrice() {
+    const m = location.pathname.match(/^(.*\/products\/[^/?#]+)/)
+    if (!m) return null
+    try {
+      const r = await fetch(`${location.origin}${m[1]}.js`, { headers: { Accept: 'application/json' } })
+      if (!r.ok) return null
+      const j = await r.json(), cents = Number(j.price)
+      return cents > 0 ? { amount: cents / 100, currency: meta('og:price:currency') || meta('product:price:currency') || '' } : null
+    } catch { return null }
+  }
+  async function pageInfo() {
     const found = detect.productFromJsonLd(readJsonLd())
-    const product = found ? { ...found, image: absolute(found.image) } : meta('og:image') ? { title: meta('og:title'), image: absolute(meta('og:image')), price: detect.parsePrice(meta('product:price:amount') || meta('og:price:amount'), meta('product:price:currency') || meta('og:price:currency')) } : null
+    let product = found ? { ...found, image: absolute(found.image) } : meta('og:image') ? { title: meta('og:title'), image: absolute(meta('og:image')), price: metaPrice() } : null
+    if (product && !product.price) product = { ...product, price: metaPrice() || await shopifyPrice() }
     return {
       url: location.href, host: location.hostname, title: document.title, ogTitle: meta('og:title'),
       product,
@@ -49,13 +62,19 @@
   }
   const hideSoon = () => { clearTimeout(hideTimer); hideTimer = setTimeout(() => { host.style.display = 'none'; target = null }, HIDE_AFTER_MS) }
 
-  document.addEventListener('mouseover', (e) => {
-    const img = e.target instanceof HTMLImageElement ? e.target : null
-    if (!img) return
-    if (scoreOf(img) <= 0) return
-    clearTimeout(hideTimer); target = img; label.textContent = 'Try on'; btn.className = ''; place(img)
+  // shops often lay a transparent zoom or link layer over the photo, so look through every layer under the pointer
+  const imageAt = (x, y) => document.elementsFromPoint(x, y).find((el) => el instanceof HTMLImageElement && scoreOf(el) > 0) || null
+  let lastMove = 0
+  document.addEventListener('mousemove', (e) => {
+    if (e.timeStamp - lastMove < 120) return
+    lastMove = e.timeStamp
+    if (host.contains(e.target)) return
+    const img = imageAt(e.clientX, e.clientY)
+    if (!img) { if (target) hideSoon(); return }
+    clearTimeout(hideTimer)
+    if (img !== target) { target = img; label.textContent = 'Try on'; btn.className = '' }
+    place(img)
   }, { passive: true })
-  document.addEventListener('mouseout', (e) => { if (e.target === target) hideSoon() }, { passive: true })
   host.addEventListener('mouseenter', () => clearTimeout(hideTimer))
   host.addEventListener('mouseleave', hideSoon)
   addEventListener('scroll', () => { if (target) place(target) }, { passive: true })
@@ -64,7 +83,7 @@
     e.preventDefault(); e.stopPropagation()
     if (!target) return
     const imageUrl = new URL(detect.bestFromSrcset(target.srcset, target.currentSrc || target.src), location.href).href
-    const item = detect.garmentFor({ imageUrl, alt: target.alt, page: pageInfo() })
+    const item = detect.garmentFor({ imageUrl, alt: target.alt, page: await pageInfo() })
     try {
       await chrome.runtime.sendMessage({ type: 'add-item', item, tryNow: true })
       label.textContent = 'In your fitting room'; btn.className = 'done'

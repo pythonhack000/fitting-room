@@ -66,18 +66,31 @@ const sameAsset = (a, b) => {
   return strip(a) === strip(b)
 }
 
+const JUNK_ALT = /(^[\w]+(?:[-_][\w]+){2,}$)|\.(jpe?g|png|webp)$|\bimage\s*\d+\b|^(product|image|photo|picture)?\s*\d*$/i
+const words = (t) => (t || '').toLowerCase().match(/[a-z0-9]{3,}/g) || []
+
+/** True when the alt text is a file name, "image 2" or empty, i.e. says nothing about the garment. */
+export const isJunkAlt = (alt) => !alt || !alt.trim() || JUNK_ALT.test(alt.trim())
+
+/** True when the alt text names the page's product (shared words), as gallery photos usually do. */
+export function altNamesProduct(alt, title) {
+  const a = new Set(words(alt)), t = words(title)
+  return t.length > 0 && t.filter((w) => a.has(w)).length >= Math.min(2, t.length)
+}
+
 /**
- * Builds the rack item for a clicked image. The page's Product data names and prices it when the click
- * is on the product photo; otherwise the image's own alt text is used.
+ * Builds the rack item for a clicked image. The page's Product data names and prices it when the click is
+ * on a photo of that product (its main image, a gallery photo whose alt names it, or a photo with no useful
+ * alt); a photo of another product on the page (a "you may also like" grid) keeps its own alt and no price.
  */
 export function garmentFor({ imageUrl, alt, page }) {
   const p = page.product
-  const isMain = p && (sameAsset(p.image, imageUrl) || page.imageCount <= 1)
-  const title = (isMain && p.title) || alt?.trim() || p?.title || page.ogTitle || page.title || 'Garment'
+  const ofProduct = Boolean(p && (sameAsset(p.image, imageUrl) || page.imageCount <= 1 || altNamesProduct(alt, p.title) || isJunkAlt(alt)))
+  const title = (ofProduct && p.title) || (!isJunkAlt(alt) && alt.trim()) || p?.title || page.ogTitle || page.title || 'Garment'
   return {
     imageUrl,
-    title: title.replace(/\s+/g, ' ').slice(0, 120),
-    price: isMain ? p.price : null,
+    title: title.replace(/\s+/g, ' ').trim().slice(0, 120),
+    price: ofProduct ? p.price : null,
     shop: page.host.replace(/^www\./, ''),
     pageUrl: page.url,
   }

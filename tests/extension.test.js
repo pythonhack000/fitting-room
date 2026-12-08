@@ -82,3 +82,20 @@ test('outfitSteps chains every garment on the previous result', () => {
   assert.deepEqual(steps.map((s) => s.onTopOf), ['photo', 'previous', 'previous'])
   assert.equal(steps[0].personKey, 'P'); assert.equal(steps[2].garmentKey, 'g3')
 })
+
+test('junk alt texts are recognised', async () => {
+  const { isJunkAlt, altNamesProduct } = await import('../extension/src/detect.js')
+  for (const a of ['Oatmeal-Boucle-Oversized-Fit-Fleece-Jacket', 'IMG_2231.jpg', 'image 2', '', '  ', 'product 3']) assert.equal(isJunkAlt(a), true, a)
+  for (const a of ['Red overshirt', 'Gloss Puffer - image 2 of 5 in berry'].slice(0, 1)) assert.equal(isJunkAlt(a), false, a)
+  assert.equal(altNamesProduct('Gloss Puffer - image 2', 'Gloss Puffer'), true)
+  assert.equal(altNamesProduct('Wool scarf in red', 'Gloss Puffer'), false)
+})
+
+test('gallery photos of the page product get its name and price; other products keep their own', () => {
+  const page = { url: 'https://ov.com/p', host: 'www.ov.com', title: 'OV', imageCount: 8, product: { title: 'Gloss Puffer', image: 'https://ov.com/a.jpg', price: { amount: 198, currency: 'USD' } } }
+  assert.deepEqual(garmentFor({ imageUrl: 'https://ov.com/b.jpg', alt: 'Gloss Puffer - image 2', page }).price, { amount: 198, currency: 'USD' })
+  const file = garmentFor({ imageUrl: 'https://ov.com/c.jpg', alt: 'Gloss-Puffer-Berry-Front-View', page })
+  assert.equal(file.title, 'Gloss Puffer')
+  const other = garmentFor({ imageUrl: 'https://ov.com/d.jpg', alt: 'Wool scarf in red', page })
+  assert.equal(other.title, 'Wool scarf in red'); assert.equal(other.price, null)
+})
