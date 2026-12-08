@@ -45,11 +45,10 @@
   host.style.cssText = 'position:fixed;z-index:2147483647;top:0;left:0;display:none'
   const root = host.attachShadow({ mode: 'closed' })
   root.innerHTML = `<style>
-    button{all:unset;cursor:pointer;font:600 13px/1 system-ui,-apple-system,Segoe UI,sans-serif;color:#fafafa;background:#18181b;
-      padding:9px 12px 9px 10px;border-radius:999px;box-shadow:0 2px 10px rgba(0,0,0,.25);display:flex;gap:7px;align-items:center}
-    button:hover{background:#27272a} button:focus-visible{outline:2px solid #f59e0b;outline-offset:2px}
-    i{width:8px;height:8px;border-radius:50%;background:#f59e0b;display:inline-block}
-    .done i{background:#22c55e}
+    button{all:unset;cursor:pointer;font:500 12px/1 ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif;color:#faf9f7;background:#141414;
+      padding:8px 14px;border-radius:999px;box-shadow:0 1px 6px rgba(0,0,0,.18);display:flex;gap:6px;align-items:center;letter-spacing:.01em}
+    button:hover{background:#2a2a2a} button:focus-visible{outline:1.5px solid #141414;outline-offset:3px}
+    i{display:none} .done i{display:inline-block;width:5px;height:5px;border-radius:50%;background:#faf9f7}
   </style><button type="button" aria-label="Try this on in Fitting Room"><i></i><span>Try on</span></button>`
   document.documentElement.appendChild(host)
   const btn = root.querySelector('button'), label = root.querySelector('span')

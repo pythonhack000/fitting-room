@@ -5,6 +5,7 @@ import { makeClothsy, ClothsyError } from './clothsy.js'
 import { sha256Hex, resultKey, checkImage, parseTryon, validInstall, budgetVerdict, dayStamp, IMAGE_ID_TTL_S, RESULT_TTL_S } from './logic.js'
 
 const DEFAULT_FLOOR = 10, DEFAULT_PER_INSTALL = 12
+const IP_SHARE = 2   // one network may use two installs' worth a day (a household, an office)
 const KEY_PATH = /^\/result\/([a-f0-9]{64})$/
 
 const cors = (req) => ({
@@ -65,9 +66,12 @@ async function tryon(req, env, clothsy, now, fetchImpl) {
 
   const install = req.headers.get('X-Install-Id')
   if (!validInstall(install)) return fail(req, 400, 'NO_INSTALL', 'Missing install id.')
-  const counter = `use:${install}:${dayStamp(now())}`
-  const usedToday = Number(await env.CACHE.get(counter)) || 0
-  const verdict = budgetVerdict({ credits: await clothsy.credits(), floor: Number(env.CREDIT_FLOOR ?? DEFAULT_FLOOR), usedToday, perInstallDaily: Number(env.PER_INSTALL_DAILY ?? DEFAULT_PER_INSTALL) })
+  // install ids are made by the client, so the network address is counted too
+  const day = dayStamp(now()), ip = req.headers.get('CF-Connecting-IP') || 'local'
+  const counter = `use:${install}:${day}`, ipCounter = `ip:${ip}:${day}`
+  const [usedToday, ipToday] = await Promise.all([counter, ipCounter].map(async (k) => Number(await env.CACHE.get(k)) || 0))
+  const perInstall = Number(env.PER_INSTALL_DAILY ?? DEFAULT_PER_INSTALL)
+  const verdict = budgetVerdict({ credits: await clothsy.credits(), floor: Number(env.CREDIT_FLOOR ?? DEFAULT_FLOOR), usedToday: Math.max(usedToday, ipToday / IP_SHARE), perInstallDaily: perInstall })
   if (!verdict.ok) return fail(req, 429, verdict.code, verdict.error)
 
   const resultUrl = await clothsy.run({ personImageId: t.personImageId, garmentImageId: t.garmentImageId, title: t.title, idempotencyKey: key })
@@ -75,7 +79,7 @@ async function tryon(req, env, clothsy, now, fetchImpl) {
   if (!img.ok) throw new ClothsyError(502, 'RESULT_DOWNLOAD_FAILED', 'The finished try-on could not be downloaded.')
   // the bytes are stored exactly as served, so the AI label in the file's metadata survives
   await env.CACHE.put(`res:${key}`, await img.arrayBuffer(), { expirationTtl: RESULT_TTL_S, metadata: { type: img.headers.get('Content-Type') || 'image/jpeg', title: t.title } })
-  await env.CACHE.put(counter, String(usedToday + 1), { expirationTtl: 2 * 86400 })
+  await Promise.all([env.CACHE.put(counter, String(usedToday + 1), { expirationTtl: 2 * 86400 }), env.CACHE.put(ipCounter, String(ipToday + 1), { expirationTtl: 2 * 86400 })])
   return ok(req, { key, cached: false })
 }
 

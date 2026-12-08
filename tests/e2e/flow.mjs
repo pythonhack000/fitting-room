@@ -47,7 +47,7 @@ try {
   await panel.waitForFunction(() => document.getElementById('looksCount').textContent === '1', null, { timeout: 20000 })
   const first = await panel.evaluate(() => ({ title: document.querySelector('.look .pieces a')?.textContent, ai: document.querySelector('.look .ai')?.textContent, rack: document.getElementById('rackCount').textContent }))
   check(first.title === 'Everyday cotton tee', `main photo should be named from Product data, got ${first.title}`)
-  check(first.ai.startsWith('Preview only'), 'mock looks must say they are previews')
+  check(first.ai.startsWith('Preview'), 'mock looks must say they are previews')
   console.log('single try-on:', first)
 
   await pressTryOn('#jacket'); await panel.waitForFunction(() => document.getElementById('looksCount').textContent === '2', null, { timeout: 20000 })

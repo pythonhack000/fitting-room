@@ -123,3 +123,18 @@ test('webp uploads are refused before reaching Clothsy', async () => {
   const res = await call(e, deps, 'POST', '/image', { body: JPEG, type: 'image/webp' })
   assert.equal(res.status, 400); assert.equal(calls.upload, 0)
 })
+
+test('a fresh install id does not reset the limit for the same network', async () => {
+  const e = env({ CLOTHSY_API_KEY: 'k', PER_INSTALL_DAILY: '1' }); const { calls, deps } = fakeClothsy()
+  const req = (install, garment) => worker.fetch(new Request('https://fr.example/tryon', { method: 'POST', headers: { 'X-App-Token': 'tok', 'X-Install-Id': install, 'CF-Connecting-IP': '203.0.113.9', 'Content-Type': 'application/json' }, body: garment }), e, {}, deps)
+  const bodies = []
+  for (let i = 0; i < 4; i++) {
+    const p = await (await call(e, deps, 'POST', '/image', { body: JPEG, type: 'image/jpeg' })).json()
+    const g = await (await call(e, deps, 'POST', '/image', { body: new Uint8Array([0xff, 0xd8, i]), type: 'image/jpeg' })).json()
+    bodies.push(JSON.stringify({ personImageId: p.data.id, garmentImageId: g.data.id, personKey: p.data.key, garmentKey: g.data.key, consent: true }))
+  }
+  const codes = []
+  for (let i = 0; i < 4; i++) codes.push((await req(`install-000${i}`, bodies[i])).status)
+  assert.deepEqual(codes, [200, 200, 429, 429])   // two installs' worth per network, then refused
+  assert.equal(calls.start, 2)
+})

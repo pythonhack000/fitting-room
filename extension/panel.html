@@ -18,11 +18,11 @@
     <img id="photoImg" alt="Your photo" hidden>
     <label class="pick" id="photoPick">
       <input type="file" id="photoInput" accept="image/jpeg,image/png,image/webp">
-      <span>Add a full-length photo of yourself</span>
+      <span>Add your photo</span>
     </label>
   </div>
   <div class="meside">
-    <label class="consent"><input type="checkbox" id="consent"> I am 18 or older and agree that my photo is sent to Clothsy AI to make try-ons.</label>
+    <label class="consent"><input type="checkbox" id="consent"> I am 18+ and agree my photo is used to make try-ons.</label>
     <button type="button" class="link" id="photoRemove" hidden>Remove photo</button>
   </div>
 </section>
@@ -34,7 +34,7 @@
 
 <main>
   <section id="rackView" role="tabpanel" aria-labelledby="tabRack">
-    <p class="empty" id="rackEmpty">Open any clothing shop and press <b>Try on</b> on a product photo, or right-click a photo and choose <b>Try this on</b>. Pieces from every shop gather here.</p>
+    <p class="empty" id="rackEmpty">Open any shop and press <b>Try on</b> on a product photo. Pieces from every shop land here.</p>
     <ul class="rack" id="rack"></ul>
   </section>
   <section id="looksView" role="tabpanel" aria-labelledby="tabLooks" hidden>
@@ -42,7 +42,7 @@
       <div class="sechead"><h2>Side by side</h2><button type="button" class="link" id="compareClose">Close</button></div>
       <div class="compare" id="compareGrid"></div>
     </div>
-    <p class="empty" id="looksEmpty">Your try-ons are saved here, on this computer only.</p>
+    <p class="empty" id="looksEmpty">Your try-ons, kept on this computer.</p>
     <div class="looks" id="looks"></div>
   </section>
 </main>
@@ -58,12 +58,12 @@
     <img class="thumb" alt="">
     <div class="info"><span class="title"></span><span class="meta"></span></div>
     <div class="acts">
-      <button type="button" class="primary small try">Try on</button>
       <div class="pickers">
         <button type="button" class="chip cmp" aria-pressed="false" title="Compare side by side">Compare</button>
         <button type="button" class="chip out" aria-pressed="false" title="Add to an outfit">Outfit</button>
       </div>
-      <button type="button" class="link remove" aria-label="Remove from rack">Remove</button>
+      <button type="button" class="primary small try">Try on</button>
+      <button type="button" class="link remove" aria-label="Remove from rack" title="Remove">×</button>
     </div>
   </li>
 </template>
@@ -71,7 +71,7 @@
   <figure class="look">
     <img alt="">
     <figcaption>
-      <span class="ai">AI-generated try-on. The real fit may differ.</span>
+      <span class="ai">AI-generated · real fit may differ</span>
       <ul class="pieces"></ul>
       <span class="total"></span>
       <button type="button" class="link del">Delete</button>

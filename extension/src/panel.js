@@ -40,7 +40,7 @@ function renderRack() {
     const cmp = li.querySelector('.cmp'), out = li.querySelector('.out')
     const inCmp = state.compare.includes(item.id), outAt = state.outfit.indexOf(item.id)
     cmp.setAttribute('aria-pressed', String(inCmp)); cmp.disabled = !inCmp && state.compare.length >= COMPARE_MAX
-    out.setAttribute('aria-pressed', String(outAt >= 0)); out.textContent = outAt >= 0 ? `Outfit ${outAt + 1}` : 'Outfit'
+    out.setAttribute('aria-pressed', String(outAt >= 0)); out.textContent = outAt >= 0 ? `Outfit · ${outAt + 1}` : 'Outfit'
     out.disabled = outAt < 0 && state.outfit.length >= OUTFIT_MAX
     li.querySelector('.try').addEventListener('click', () => run([item], 'single'))
     cmp.addEventListener('click', () => select('compare', item.id, COMPARE_MAX))
@@ -70,7 +70,7 @@ function lookCard(look) {
   const names = look.items.map((x) => x.title).join(' and ')
   fig.querySelector('img').src = urlFor(look.blob)
   fig.querySelector('img').alt = `AI-generated preview of you wearing ${names}`
-  if (look.preview) fig.querySelector('.ai').textContent = 'Preview only: the server has no try-on key yet.'
+  if (look.preview) fig.querySelector('.ai').textContent = 'Preview · no try-on key yet'
   const ul = fig.querySelector('.pieces')
   for (const it of look.items) {
     const li = document.createElement('li'), a = document.createElement('a'), shop = document.createElement('span')
