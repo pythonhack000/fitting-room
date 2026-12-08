@@ -42,3 +42,10 @@ export function totalPrice(items) {
   if (priced.some((p) => p.currency !== currency)) return null
   return { amount: Math.round(priced.reduce((s, p) => s + p.amount, 0) * 100) / 100, currency }
 }
+
+/** Index of the look friends picked most, or null while nobody voted or the top is a tie. */
+export function winner(votes) {
+  const v = votes || [], top = Math.max(0, ...v)
+  if (!top || v.filter((n) => n === top).length > 1) return null
+  return v.indexOf(top)
+}

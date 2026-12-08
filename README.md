@@ -25,6 +25,8 @@ Track: Try-On Commerce.
 - **Ask friends.** From a side-by-side compare, one link opens a *Which one should I get?* page. Friends
   pick a look with one tap, without installing anything; the votes show up in your fitting room. One vote per
   browser, and you can close the poll at any time.
+- **Buy the winner.** Once friends have a clear favourite, one button opens every piece of that look in its
+  own shop, with the total and a warning if a piece is not in your size.
 
 ## How it uses the API
 

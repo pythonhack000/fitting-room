@@ -89,6 +89,11 @@ main { padding: 0 var(--gap); }
 .votes li { display: flex; gap: 10px; align-items: baseline; }
 .votes .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .votes .n { font-variant-numeric: tabular-nums; color: var(--ink2); }
+.buy { display: flex; align-items: center; gap: 12px; padding: 0 0 16px; }
+.buyinfo { display: flex; flex-direction: column; min-width: 0; margin-right: auto; font-size: 13px; }
+.buyinfo b { font-weight: 500; }
+.buyinfo span { font-size: 12px; color: var(--ink3); font-variant-numeric: tabular-nums; }
+.buyinfo span.miss { color: var(--danger); }
 .votes li.lead .n { color: var(--ink); font-weight: 500; }
 .compare { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; padding: 12px 0 20px; }
 .compare .lookacts { display: none; }

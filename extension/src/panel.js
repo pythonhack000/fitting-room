@@ -1,5 +1,5 @@
 // The fitting room: your photo, the rack of pieces from every shop, try-ons, outfits and side-by-side looks.
-import { toggle, removeItem, shopsIn, totalPrice, COMPARE_MAX, OUTFIT_MAX } from './rack.js'
+import { toggle, removeItem, shopsIn, totalPrice, winner, COMPARE_MAX, OUTFIT_MAX } from './rack.js'
 import { formatPrice } from './detect.js'
 import { toJpeg, fetchGarment, previewTryon } from './images.js'
 import { health, uploadImage, startTryon, resultImage, createShare, deleteShare, createPoll, pollTally, deletePoll } from './api.js'
@@ -131,6 +131,30 @@ function renderPoll() {
     li.classList.toggle('lead', top > 0 && votes === top)
     li.append(name, n); return li
   }))
+  renderBuy()
+}
+
+// friends picked a look: one button opens every piece of it in its own shop
+function renderBuy() {
+  const i = winner(state.poll?.votes), option = i === null ? null : state.poll.options[i]
+  const items = option?.items || []
+  $('buy').hidden = !items.some((it) => safeHref(it.pageUrl))
+  if ($('buy').hidden) return
+  const total = items.length > 1 ? totalPrice(items) : items[0]?.price
+  const fit = sizeVerdict(items, state.mySize), shops = new Set(items.map((x) => x.shop)).size
+  $('buyTitle').textContent = `Friends picked ${'ABCD'[i]}`
+  $('buySub').textContent = [`${items.length} ${items.length === 1 ? 'piece' : 'pieces'} from ${shops} ${shops === 1 ? 'shop' : 'shops'}`, total ? formatPrice(total) : '', fit].filter(Boolean).join(' · ')
+  $('buySub').classList.toggle('miss', /not in your size/i.test(fit))
+  $('buyGo').textContent = items.length > 1 ? 'Buy the winner' : 'Buy it'
+}
+
+async function buyWinner() {
+  const option = state.poll.options[winner(state.poll.votes)]
+  const urls = [...new Set(option.items.map((it) => safeHref(it.pageUrl)).filter(Boolean))]
+  try {
+    await Promise.all(urls.map((url, i) => chrome.tabs.create({ url, active: i === 0 })))
+    say(urls.length > 1 ? `Opened ${urls.length} shop pages. Pick your size on each before you pay.` : 'Opened the shop page.')
+  } catch { say('The shop pages could not be opened.', true) }
 }
 
 function showTab(name) {
@@ -227,7 +251,8 @@ async function askFriends() {
     const options = side.map((l) => ({ key: l.key, items: l.items.map(({ title, shop, price, pageUrl }) => ({ title, shop, price, pageUrl })) }))
     const { id, url } = await createPoll(options)
     if (state.poll) await deletePoll(state.poll.id).catch(() => {})   // one open poll at a time; an old one may already be gone
-    await setPoll({ id, url, options: side.map((l) => ({ key: l.key, title: l.items.map((x) => x.title).join(' and ') })), votes: side.map(() => 0) })
+    // the pieces travel with the poll, so "Buy the winner" still works if a look is deleted later
+    await setPoll({ id, url, options: side.map((l) => ({ key: l.key, title: l.items.map((x) => x.title).join(' and '), items: l.items.map(({ title, shop, price, pageUrl, sizes }) => ({ title, shop, price, pageUrl, sizes })) })), votes: side.map(() => 0) })
     say(await copy(url) ? 'Poll link copied. Send it to friends; their picks show up here.' : `Send this link to friends: ${url}`)
   } catch (e) { say(e?.message || 'The poll could not be made. Try again.', true) }
 }
@@ -264,13 +289,14 @@ async function init() {
   $('askFriends').onclick = askFriends
   $('pollCopy').onclick = async () => say(await copy(state.poll.url) ? 'Poll link copied.' : `Poll link: ${state.poll.url}`)
   $('pollClose').onclick = closePoll
+  $('buyGo').onclick = buyWinner
   setInterval(() => { if (!$('looksView').hidden && !document.hidden) refreshPoll() }, POLL_REFRESH_MS)
   $('compareClose').onclick = () => { state = { ...state, compareKeys: [] }; renderLooks() }
   $('mySize').oninput = async (e) => {
     state = { ...state, mySize: e.target.value.trim().slice(0, 12) }
     await store.setState({ mySize: state.mySize }); renderRack()
   }
-  $('mySize').onchange = () => renderLooks()
+  $('mySize').onchange = () => renderLooks()   // also re-checks the winner's sizes
   $('consent').onchange = async (e) => { state = { ...state, consent: e.target.checked }; await store.setState({ consent: state.consent }) }
   $('photoInput').onchange = async (e) => {
     const file = e.target.files?.[0]; if (!file) return

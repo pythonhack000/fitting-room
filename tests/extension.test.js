@@ -108,3 +108,12 @@ test('sizes and the size guide belong to the page product only', () => {
   const other = garmentFor({ imageUrl: 'https://s.com/b.jpg', alt: 'Red scarf', page })
   assert.deepEqual(other.sizes, []); assert.equal(other.sizeGuide, '')
 })
+
+test('winner is the one look with the most votes, never a tie or an empty poll', async () => {
+  const { winner } = await import('../extension/src/rack.js')
+  assert.equal(winner([1, 3, 0]), 1)
+  assert.equal(winner([2, 2]), null)
+  assert.equal(winner([0, 0]), null)
+  assert.equal(winner([]), null)
+  assert.equal(winner(undefined), null)
+})

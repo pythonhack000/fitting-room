@@ -89,6 +89,12 @@ try {
   await panel.click('#tabRack'); await panel.click('#tabLooks')   // opening Looks refreshes the tally
   await panel.waitForFunction(() => document.querySelector('#pollVotes li.lead .n')?.textContent === '1 vote', null, { timeout: 10000 })
   console.log('poll:', (await panel.locator('#pollVotes').innerText()).replace(/\n/g, ' | '))
+  check((await panel.textContent('#buyTitle')) === 'Friends picked B', 'the winner is named once friends voted')
+  const [tab] = await Promise.all([ctx.waitForEvent('page'), panel.click('#buyGo')])
+  await tab.waitForLoadState('domcontentloaded')
+  check(tab.url() === SHOP, `Buy the winner opens the piece's shop page, got ${tab.url()}`)
+  console.log('buy the winner:', await panel.textContent('#buySub'), '->', tab.url())
+  await tab.close()
   await panel.screenshot({ path: resolve(OUT, 'panel-poll.png'), fullPage: true })
   await panel.click('#pollClose')
   await panel.waitForSelector('#poll', { state: 'hidden', timeout: 10000 })
