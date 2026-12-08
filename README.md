@@ -15,7 +15,12 @@ Track: Try-On Commerce.
 - **Outfits across stores.** Pick a top from one shop and trousers from another; the fitting room puts the
   first piece on your photo and every next piece on the previous result.
 - **Side by side.** Pick up to four pieces and see them on you next to each other, with shop and price.
+- **Your size, checked.** Type your size once. Each piece says whether it is in stock in your size, which
+  sizes are left, and links the shop's size guide, read from the product page (schema.org variants or Shopify).
 - **Saved looks.** Every try-on stays on your computer, labelled as AI-generated, with links back to the shops.
+- **Share a look.** One click copies a link to a small page with the try-on, the pieces and where to buy
+  them. The link is unguessable, not indexed, and stops working the moment you press *Stop sharing*.
+  Previews are never shared.
 
 ## How it uses the API
 
@@ -37,7 +42,8 @@ Without a key the server runs in **preview mode**: everything works, and try-ons
 ```bash
 npm test                 # unit tests: detection, rack, server logic with a fake Clothsy
 npm run dev              # local server on :8787 (preview mode) with a test shop at /shop/
-npm run test:e2e         # Chromium with the extension: shop button, try-on, outfit, compare
+npm run test:e2e         # Chromium with the extension: shop button, try-on, sizes, outfit, compare
+npm run test:e2e:share   # sharing a look, against a local stand-in for Clothsy (FAKE_CLOTHSY=1)
 ```
 
 Load the extension: `chrome://extensions`, Developer mode, *Load unpacked*, pick the `extension/` folder.
@@ -52,6 +58,7 @@ Deploy the server: create the KV namespace (`npx wrangler kv namespace create CA
 
 Your photo and your looks are stored in the extension on your computer. The photo is sent only to the
 Fitting Room server and Clothsy AI to make a try-on, and only after you confirm you are 18 or older and agree.
+A look becomes visible to others only when you share it, and only to people who have the link.
 
 ## Licence
 

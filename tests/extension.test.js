@@ -99,3 +99,12 @@ test('gallery photos of the page product get its name and price; other products 
   const other = garmentFor({ imageUrl: 'https://ov.com/d.jpg', alt: 'Wool scarf in red', page })
   assert.equal(other.title, 'Wool scarf in red'); assert.equal(other.price, null)
 })
+
+test('sizes and the size guide belong to the page product only', () => {
+  const sizes = [{ size: 'M', available: true }]
+  const page = { url: 'https://s.com/p', host: 's.com', title: 'S', imageCount: 5, sizeGuide: 'https://s.com/sizes', product: { title: 'Wool coat', image: 'https://s.com/a.jpg', price: null, sizes } }
+  const main = garmentFor({ imageUrl: 'https://s.com/a.jpg', alt: '', page })
+  assert.deepEqual(main.sizes, sizes); assert.equal(main.sizeGuide, 'https://s.com/sizes')
+  const other = garmentFor({ imageUrl: 'https://s.com/b.jpg', alt: 'Red scarf', page })
+  assert.deepEqual(other.sizes, []); assert.equal(other.sizeGuide, '')
+})

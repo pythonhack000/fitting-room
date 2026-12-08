@@ -22,6 +22,7 @@
     </label>
   </div>
   <div class="meside">
+    <label class="mysize">Your size <input id="mySize" type="text" maxlength="12" autocomplete="off" spellcheck="false" placeholder="M"></label>
     <label class="consent"><input type="checkbox" id="consent"> I am 18+ and agree my photo is used to make try-ons.</label>
     <button type="button" class="link" id="photoRemove" hidden>Remove photo</button>
   </div>
@@ -56,7 +57,7 @@
 <template id="rackItem">
   <li class="item">
     <img class="thumb" alt="">
-    <div class="info"><span class="title"></span><span class="meta"></span></div>
+    <div class="info"><span class="title"></span><span class="meta"></span><span class="fit"></span></div>
     <div class="acts">
       <div class="pickers">
         <button type="button" class="chip cmp" aria-pressed="false" title="Compare side by side">Compare</button>
@@ -74,7 +75,11 @@
       <span class="ai">AI-generated · real fit may differ</span>
       <ul class="pieces"></ul>
       <span class="total"></span>
-      <button type="button" class="link del">Delete</button>
+      <div class="lookacts">
+        <button type="button" class="link share">Share</button>
+        <button type="button" class="link unshare" hidden>Stop sharing</button>
+        <button type="button" class="link del">Delete</button>
+      </div>
     </figcaption>
   </figure>
 </template>

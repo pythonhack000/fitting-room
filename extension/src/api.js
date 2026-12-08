@@ -32,3 +32,6 @@ export const uploadImage = (blob) => request('/image', { method: 'POST', headers
 /** @returns {Promise<{ key: string, cached: boolean, mock?: boolean }>} */
 export const startTryon = (body) => request('/tryon', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, consent: true }) })
 export const resultImage = (key) => request(`/result/${key}`)
+/** @returns {Promise<{ id: string, url: string }>} a link anyone can open; only real try-ons can be shared */
+export const createShare = (key, items) => request('/share', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, items }) })
+export const deleteShare = (id) => request(`/share/${id}`, { method: 'DELETE' })

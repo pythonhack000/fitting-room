@@ -28,7 +28,7 @@ export const savePhoto = (blob) => tx('photo', 'readwrite', (s) => s.put(blob, '
 export const loadPhoto = () => tx('photo', 'readonly', (s) => s.get('me'))
 export const deletePhoto = () => tx('photo', 'readwrite', (s) => s.delete('me'))
 
-/** look: { key, at, items: [{ id, title, shop, price, pageUrl, imageUrl }], blob, preview } */
+/** look: { key, at, items: [{ id, title, shop, price, pageUrl, imageUrl, sizes, sizeGuide }], blob, preview, share?: { id, url } } */
 export const saveLook = (look) => tx('looks', 'readwrite', (s) => s.put(look))
 export const deleteLook = (key) => tx('looks', 'readwrite', (s) => s.delete(key))
 export async function allLooks() {

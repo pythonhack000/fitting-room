@@ -11,6 +11,7 @@ function fakeKV() {
     async get(k, type) { const e = store.get(k); if (!e) return null; return type === 'arrayBuffer' ? e.value : e.value },
     async getWithMetadata(k) { const e = store.get(k); return e ? { value: e.value, metadata: e.metadata } : { value: null, metadata: null } },
     async put(k, value, opts = {}) { store.set(k, { value, metadata: opts.metadata }) },
+    async delete(k) { store.delete(k) },
   }
 }
 
@@ -137,4 +138,67 @@ test('a fresh install id does not reset the limit for the same network', async (
   for (let i = 0; i < 4; i++) codes.push((await req(`install-000${i}`, bodies[i])).status)
   assert.deepEqual(codes, [200, 200, 429, 429])   // two installs' worth per network, then refused
   assert.equal(calls.start, 2)
+})
+
+// ---------- shared looks ----------
+const pieces = [{ title: 'Red <script>alert(1)</script> overshirt', shop: 'field.shop', price: { amount: 49, currency: 'EUR' }, pageUrl: 'https://field.shop/p/1' },
+  { title: 'Grey trousers', shop: 'other.shop', price: { amount: 30, currency: 'EUR' }, pageUrl: 'javascript:alert(1)' }]
+
+async function liveLook() {
+  const e = env({ CLOTHSY_API_KEY: 'k' }); const { deps } = fakeClothsy()
+  const t = await (await call(e, deps, 'POST', '/tryon', { body: await tryonBody(e, deps), type: 'application/json' })).json()
+  return { e, deps, key: t.data.key }
+}
+const share = (e, deps, key, install = 'install-0001', items = pieces) => call(e, deps, 'POST', '/share', { body: JSON.stringify({ key, items }), type: 'application/json', install })
+const open = (e, path) => worker.fetch(new Request(`https://fr.example${path}`), e, {}, {})   // no app token: anyone with the link
+
+test('a real try-on can be shared and opened by anyone with the link', async () => {
+  const { e, deps, key } = await liveLook()
+  const res = await (await share(e, deps, key)).json()
+  assert.equal(res.success, true); assert.match(res.data.id, /^[A-Za-z0-9_-]{22}$/)
+  assert.equal(res.data.url, `https://fr.example/s/${res.data.id}`)
+  const page = await open(e, `/s/${res.data.id}`)
+  assert.equal(page.status, 200); assert.match(page.headers.get('Content-Type'), /text\/html/)
+  assert.match(page.headers.get('Content-Security-Policy'), /default-src 'none'/)
+  assert.equal(page.headers.get('X-Robots-Tag'), 'noindex')
+  assert.equal(page.headers.get('Cache-Control'), 'no-store')
+  const html = await page.text()
+  assert.ok(html.includes('Red &lt;script&gt;alert(1)&lt;/script&gt; overshirt')); assert.ok(!html.includes('<script>alert'))
+  assert.ok(html.includes('href="https://field.shop/p/1"')); assert.ok(!html.includes('javascript:'))
+  assert.ok(html.includes('AI-generated')); assert.ok(html.includes('79 EUR'))
+  assert.ok(html.includes(`og:image" content="https://fr.example/s/${res.data.id}/image"`))
+  const img = await open(e, `/s/${res.data.id}/image`)
+  assert.equal(img.headers.get('Content-Type'), 'image/jpeg'); assert.deepEqual([...new Uint8Array(await img.arrayBuffer())], [1, 2, 3])
+})
+
+test('previews and unknown results cannot be shared', async () => {
+  const e = env(); const res = await share(e, {}, 'a'.repeat(64))
+  assert.equal(res.status, 409); assert.equal((await res.json()).code, 'NOT_SHAREABLE')
+  const bad = await share(e, {}, 'nothex')
+  assert.equal(bad.status, 400)
+})
+
+test('only the install that shared a look can stop sharing it', async () => {
+  const { e, deps, key } = await liveLook()
+  const { data } = await (await share(e, deps, key)).json()
+  const stranger = await call(e, deps, 'DELETE', `/share/${data.id}`, { install: 'install-9999' })
+  assert.equal(stranger.status, 403)
+  const owner = await call(e, deps, 'DELETE', `/share/${data.id}`)
+  assert.equal(owner.status, 200)
+  assert.equal((await open(e, `/s/${data.id}`)).status, 404)
+  assert.equal((await open(e, `/s/${data.id}/image`)).status, 404)
+})
+
+test('shares are capped per install per day', async () => {
+  const { e, deps, key } = await liveLook()
+  e.SHARES_PER_DAY = '2'
+  const codes = []
+  for (let i = 0; i < 3; i++) codes.push((await share(e, deps, key)).status)
+  assert.deepEqual(codes, [200, 200, 429])
+})
+
+test('unknown share links answer 404 without the app token', async () => {
+  const e = env()
+  assert.equal((await open(e, '/s/AAAAAAAAAAAAAAAAAAAAAA')).status, 404)
+  assert.equal((await open(e, '/health')).status, 401)
 })

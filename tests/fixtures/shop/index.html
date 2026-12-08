@@ -7,7 +7,11 @@
 <script type="application/ld+json">
 {"@context":"https://schema.org","@graph":[{"@type":"WebPage","name":"Everyday tee"},
  {"@type":"Product","name":"Everyday cotton tee","image":["/shop/tee-blue.png"],
-  "offers":{"@type":"Offer","price":"24.00","priceCurrency":"EUR"}}]}
+  "offers":{"@type":"Offer","price":"24.00","priceCurrency":"EUR"}},
+ {"@type":"ProductGroup","name":"Everyday cotton tee","hasVariant":[
+  {"@type":"Product","size":"S","offers":{"availability":"https://schema.org/InStock"}},
+  {"@type":"Product","size":"M","offers":{"availability":"https://schema.org/OutOfStock"}},
+  {"@type":"Product","size":"L","offers":{"availability":"https://schema.org/InStock"}}]}]}
 </script>
 <style>
   body { font: 15px system-ui, sans-serif; margin: 0; padding: 24px; background: #fff; color: #222; }
@@ -19,6 +23,7 @@
 <body>
 <header><img class="logo" src="/shop/logo.png" alt="Field Shop logo"> Field Shop (test fixture)</header>
 <h1>Everyday cotton tee · 24.00 EUR</h1>
+<p><a href="/shop/sizes.html">Size guide</a></p>
 <div class="grid">
   <img id="main" src="/shop/tee-blue.png" alt="Everyday cotton tee in blue">
   <img id="jacket" src="/shop/jacket-red.webp" alt="Red overshirt">

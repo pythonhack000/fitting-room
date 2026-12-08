@@ -4,6 +4,7 @@
   if (window.__fittingRoom) return
   window.__fittingRoom = true
   const detect = await import(chrome.runtime.getURL('src/detect.js'))
+  const sizes = await import(chrome.runtime.getURL('src/sizes.js'))
   const HIDE_AFTER_MS = 900
 
   function readJsonLd() {
@@ -18,24 +19,33 @@
   }
   const absolute = (u) => { try { return u ? new URL(u, location.href).href : '' } catch { return '' } }
   const metaPrice = () => detect.parsePrice(meta('product:price:amount') || meta('og:price:amount'), meta('product:price:currency') || meta('og:price:currency') || undefined)
-  // every Shopify product page also answers at <path>.js with the price in cents
-  async function shopifyPrice() {
+  // every Shopify product page also answers at <path>.js with the price in cents and every variant's stock
+  let shopifyCache
+  function shopifyProduct() {
     const m = location.pathname.match(/^(.*\/products\/[^/?#]+)/)
-    if (!m) return null
-    try {
-      const r = await fetch(`${location.origin}${m[1]}.js`, { headers: { Accept: 'application/json' } })
-      if (!r.ok) return null
-      const j = await r.json(), cents = Number(j.price)
-      return cents > 0 ? { amount: cents / 100, currency: meta('og:price:currency') || meta('product:price:currency') || '' } : null
-    } catch { return null }
+    if (!m) return Promise.resolve(null)
+    shopifyCache ??= fetch(`${location.origin}${m[1]}.js`, { headers: { Accept: 'application/json' } })
+      .then((r) => (r.ok ? r.json() : null)).catch(() => null)
+    return shopifyCache
   }
+  const shopifyPrice = (j) => {
+    const cents = Number(j?.price)
+    return cents > 0 ? { amount: cents / 100, currency: meta('og:price:currency') || meta('product:price:currency') || '' } : null
+  }
+  // the shop's own size chart link, when it is a real page (many shops open it in a dialog instead)
+  const sizeGuideLink = () => [...document.querySelectorAll('a[href]')].find((a) => sizes.isSizeGuideText(a.textContent) && sizes.safeHref(a.href))?.href || ''
+
   async function pageInfo() {
-    const found = detect.productFromJsonLd(readJsonLd())
+    const ld = readJsonLd(), found = detect.productFromJsonLd(ld)
     let product = found ? { ...found, image: absolute(found.image) } : meta('og:image') ? { title: meta('og:title'), image: absolute(meta('og:image')), price: metaPrice() } : null
-    if (product && !product.price) product = { ...product, price: metaPrice() || await shopifyPrice() }
+    if (product) {
+      const ldSizes = sizes.sizesFromJsonLd(ld)
+      const shopify = !product.price || !ldSizes.length ? await shopifyProduct() : null
+      product = { ...product, price: product.price || metaPrice() || shopifyPrice(shopify), sizes: ldSizes.length ? ldSizes : sizes.sizesFromShopify(shopify) }
+    }
     return {
       url: location.href, host: location.hostname, title: document.title, ogTitle: meta('og:title'),
-      product,
+      product, sizeGuide: sizeGuideLink(),
       imageCount: [...document.images].filter((i) => scoreOf(i) > 0).length,
     }
   }

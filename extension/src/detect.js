@@ -91,6 +91,8 @@ export function garmentFor({ imageUrl, alt, page }) {
     imageUrl,
     title: title.replace(/\s+/g, ' ').trim().slice(0, 120),
     price: ofProduct ? p.price : null,
+    sizes: ofProduct ? p.sizes || [] : [],
+    sizeGuide: ofProduct ? page.sizeGuide || '' : '',
     shop: page.host.replace(/^www\./, ''),
     pageUrl: page.url,
   }

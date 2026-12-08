@@ -36,6 +36,7 @@ try {
   await panel.setInputFiles('#photoInput', resolve(root, 'tests/fixtures/mannequin.jpg'))
   await panel.waitForSelector('#photoImg:not([hidden])')
   await panel.check('#consent')
+  await panel.fill('#mySize', 'M')
 
   const shop = await ctx.newPage(); shop.on('pageerror', (e) => errors.push(`shop: ${e.message}`))
   const pressTryOn = async (sel) => {
@@ -52,6 +53,13 @@ try {
   check(first.title === 'Everyday cotton tee', `main photo should be named from Product data, got ${first.title}`)
   check(first.ai.startsWith('Preview'), 'mock looks must say they are previews')
   console.log('single try-on:', first)
+  await panel.click('#tabRack')
+  const fit = await panel.locator('.item', { hasText: 'Everyday cotton tee' }).locator('.fit')
+  const fitText = await fit.textContent()
+  check(fitText === 'M is sold out · S, L in stock · Size guide', `size line should warn that M is sold out, got ${fitText}`)
+  check((await fit.locator('a').getAttribute('href')) === `${SHOP}sizes.html`, 'the size guide should link to the shop page')
+  console.log('size:', fitText)
+  check(await panel.locator('#looks .look .share').first().isHidden(), 'previews must not offer a share link')
 
   await pressTryOn('#jacket'); await panel.waitForFunction(() => document.getElementById('looksCount').textContent === '2', null, { timeout: 20000 })
   await pressTryOn('#trousers'); await panel.waitForFunction(() => document.getElementById('looksCount').textContent === '3', null, { timeout: 20000 })

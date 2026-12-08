@@ -2,12 +2,13 @@
 import { toggle, removeItem, shopsIn, totalPrice, COMPARE_MAX, OUTFIT_MAX } from './rack.js'
 import { formatPrice } from './detect.js'
 import { toJpeg, fetchGarment, previewTryon } from './images.js'
-import { health, uploadImage, startTryon, resultImage } from './api.js'
+import { health, uploadImage, startTryon, resultImage, createShare, deleteShare } from './api.js'
+import { sizeNote, safeHref } from './sizes.js'
 import * as store from './store.js'
 
 const $ = (id) => document.getElementById(id)
 const STATUS_MS = 6000
-let state = { rack: [], compare: [], outfit: [], consent: false, looks: [], photo: null, busy: false, compareKeys: [] }
+let state = { rack: [], compare: [], outfit: [], consent: false, mySize: '', looks: [], photo: null, busy: false, compareKeys: [] }
 let statusTimer = 0
 
 function say(text, isError = false) {
@@ -25,6 +26,18 @@ function renderPhoto() {
   $('photo').classList.toggle('has', has); img.hidden = !has; $('photoRemove').hidden = !has
   if (has) img.src = urlFor(state.photo)
   $('consent').checked = state.consent
+  if (document.activeElement !== $('mySize')) $('mySize').value = state.mySize
+}
+
+// "Your size M is in stock" plus the shop's size chart, from what the product page listed
+function fitLine(el, item) {
+  const note = sizeNote(item.sizes, state.mySize), guide = safeHref(item.sizeGuide)
+  el.replaceChildren(); el.classList.toggle('miss', Boolean(state.mySize) && /sold out|^No /.test(note))
+  if (note) el.append(note)
+  if (guide) {
+    const a = document.createElement('a'); a.href = guide; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = 'Size guide'
+    el.append(note ? ' · ' : '', a)
+  }
 }
 
 function renderRack() {
@@ -37,6 +50,7 @@ function renderRack() {
     li.querySelector('.thumb').alt = item.title
     li.querySelector('.title').textContent = item.title
     li.querySelector('.meta').textContent = [item.shop, formatPrice(item.price)].filter(Boolean).join(' · ')
+    fitLine(li.querySelector('.fit'), item)
     const cmp = li.querySelector('.cmp'), out = li.querySelector('.out')
     const inCmp = state.compare.includes(item.id), outAt = state.outfit.indexOf(item.id)
     cmp.setAttribute('aria-pressed', String(inCmp)); cmp.disabled = !inCmp && state.compare.length >= COMPARE_MAX
@@ -73,14 +87,19 @@ function lookCard(look) {
   if (look.preview) fig.querySelector('.ai').textContent = 'Preview · no try-on key yet'
   const ul = fig.querySelector('.pieces')
   for (const it of look.items) {
-    const li = document.createElement('li'), a = document.createElement('a'), shop = document.createElement('span')
-    a.href = it.pageUrl; a.target = '_blank'; a.rel = 'noopener'; a.textContent = it.title
+    const li = document.createElement('li'), a = document.createElement('a'), shop = document.createElement('span'), fit = document.createElement('span')
+    a.href = safeHref(it.pageUrl); a.target = '_blank'; a.rel = 'noopener'; a.textContent = it.title
     shop.className = 'shop'; shop.textContent = ` ${[it.shop, formatPrice(it.price)].filter(Boolean).join(' · ')}`
-    li.append(a, shop); ul.append(li)
+    fit.className = 'fit'; fitLine(fit, it)
+    li.append(a, shop, fit); ul.append(li)
   }
   const total = look.items.length > 1 ? totalPrice(look.items) : null
   fig.querySelector('.total').textContent = total ? `Together ${formatPrice(total)}` : ''
-  fig.querySelector('.del').addEventListener('click', async () => { await store.deleteLook(look.key); await loadLooks() })
+  const share = fig.querySelector('.share'), unshare = fig.querySelector('.unshare')
+  share.hidden = look.preview; share.textContent = look.share ? 'Copy link' : 'Share'; unshare.hidden = !look.share
+  share.addEventListener('click', () => shareLook(look))
+  unshare.addEventListener('click', () => stopSharing(look))
+  fig.querySelector('.del').addEventListener('click', () => removeLook(look))
   return fig
 }
 
@@ -124,7 +143,7 @@ async function tryChain(items) {
     last = await startTryon({ personImageId: p.id, garmentImageId: g.id, personKey: p.key, garmentKey: g.key, title: item.title })
     person = last.mock ? await previewTryon(person, garment) : await resultImage(last.key)
   }
-  const look = { key: last.key, at: Date.now(), items: items.map(({ id, title, shop, price, pageUrl, imageUrl }) => ({ id, title, shop, price, pageUrl, imageUrl })), blob: person, preview: Boolean(last.mock) }
+  const look = { key: last.key, at: Date.now(), items: items.map(({ id, title, shop, price, pageUrl, imageUrl, sizes, sizeGuide }) => ({ id, title, shop, price, pageUrl, imageUrl, sizes, sizeGuide })), blob: person, preview: Boolean(last.mock) }
   await store.saveLook(look)
   return look
 }
@@ -152,6 +171,31 @@ const runCompare = (items) => guarded(async () => {
   await loadLooks(); showTab('looks'); renderRack(); say('Side by side, newest pieces first.')
 })
 
+// ---------- sharing: a link anyone can open, for real try-ons only ----------
+async function copy(url) {
+  try { await navigator.clipboard.writeText(url); return true } catch { return false }
+}
+async function shareLook(look) {
+  try {
+    const link = look.share || await createShare(look.key, look.items.map(({ title, shop, price, pageUrl }) => ({ title, shop, price, pageUrl })))
+    if (!look.share) { await store.saveLook({ ...look, share: link }); await loadLooks() }
+    say(await copy(link.url) ? 'Link copied. Anyone with it can see this look until you stop sharing.' : `Share this link: ${link.url}`)
+  } catch (e) { say(e?.message || 'That look could not be shared. Try again.', true) }
+}
+async function stopSharing(look) {
+  try {
+    await deleteShare(look.share.id)
+    const { share, ...rest } = look
+    await store.saveLook(rest); await loadLooks(); say('The link no longer works.')
+  } catch (e) { say(e?.message || 'Sharing could not be stopped. Try again.', true) }
+}
+async function removeLook(look) {
+  try {
+    if (look.share) await deleteShare(look.share.id)
+    await store.deleteLook(look.key); await loadLooks()
+  } catch (e) { say(e?.message || 'That look could not be deleted. Try again.', true) }
+}
+
 async function loadLooks() { state = { ...state, looks: await store.allLooks() }; renderLooks() }
 
 async function takePending() {
@@ -166,11 +210,16 @@ async function takePending() {
 
 // ---------- start ----------
 async function init() {
-  const s = await store.getState(['rack', 'compare', 'outfit', 'consent'])
-  state = { ...state, rack: s.rack || [], compare: s.compare || [], outfit: s.outfit || [], consent: Boolean(s.consent), photo: (await store.loadPhoto()) || null }
+  const s = await store.getState(['rack', 'compare', 'outfit', 'consent', 'mySize'])
+  state = { ...state, rack: s.rack || [], compare: s.compare || [], outfit: s.outfit || [], consent: Boolean(s.consent), mySize: s.mySize || '', photo: (await store.loadPhoto()) || null }
   renderRack(); await loadLooks()
   $('tabRack').onclick = () => showTab('rack'); $('tabLooks').onclick = () => showTab('looks')
   $('compareClose').onclick = () => { state = { ...state, compareKeys: [] }; renderLooks() }
+  $('mySize').oninput = async (e) => {
+    state = { ...state, mySize: e.target.value.trim().slice(0, 12) }
+    await store.setState({ mySize: state.mySize }); renderRack()
+  }
+  $('mySize').onchange = () => renderLooks()
   $('consent').onchange = async (e) => { state = { ...state, consent: e.target.checked }; await store.setState({ consent: state.consent }) }
   $('photoInput').onchange = async (e) => {
     const file = e.target.files?.[0]; if (!file) return
