@@ -1,13 +1,15 @@
 name = "fitting-room"
 main = "worker/src/index.js"
 compatibility_date = "2026-11-01"
+workers_dev = true
+preview_urls = false
 
 # Results and upload ids are cached here. Create it once with:
 #   npx wrangler kv namespace create CACHE
 # and paste the id below.
 [[kv_namespaces]]
 binding = "CACHE"
-id = "REPLACE_WITH_KV_ID"
+id = "b0a92708ee354810b370889d60379e14"
 
 [vars]
 CREDIT_FLOOR = "10"        # live try-ons stop when the account is down to this many credits
@@ -15,4 +17,4 @@ PER_INSTALL_DAILY = "12"   # live try-ons per extension install per day; cached 
 
 # Secrets, set with `npx wrangler secret put <NAME>`, never committed:
 #   CLOTHSY_API_KEY  the hackathon key (without it the server runs in preview mode)
-#   APP_TOKEN        must match extension/config.js
+#   APP_TOKEN        must match extension/config.js (it ships in the extension, so it only filters stray calls)

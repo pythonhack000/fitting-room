@@ -4,15 +4,18 @@
 // usage: npm run test:e2e   (screenshots go to tests/e2e/out/)
 import { chromium } from 'playwright'
 import { spawn } from 'node:child_process'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, cpSync, writeFileSync } from 'node:fs'
 import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { tmpdir } from 'node:os'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
-const OUT = resolve(root, 'tests/e2e/out'), EXT = resolve(root, 'extension')
+const OUT = resolve(root, 'tests/e2e/out'), EXT = resolve(tmpdir(), `fr-ext-${Date.now()}`)
 const PORT = 8787, SHOP = `http://127.0.0.1:${PORT}/shop/`
 mkdirSync(OUT, { recursive: true })
+// a copy of the extension that talks to the local server instead of the deployed one
+cpSync(resolve(root, 'extension'), EXT, { recursive: true })
+writeFileSync(resolve(EXT, 'config.js'), `export const CONFIG = { serverUrl: 'http://127.0.0.1:${PORT}', appToken: 'dev-token' }\n`)
 
 const server = spawn(process.execPath, [resolve(root, 'tools/dev-server.mjs'), String(PORT)], { env: { ...process.env, CLOTHSY_API_KEY: '' }, stdio: 'pipe' })
 await new Promise((ok, bad) => { server.stdout.once('data', ok); server.once('exit', () => bad(new Error('server did not start'))) })

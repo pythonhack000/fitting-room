@@ -41,6 +41,8 @@ npm run test:e2e         # Chromium with the extension: shop button, try-on, out
 ```
 
 Load the extension: `chrome://extensions`, Developer mode, *Load unpacked*, pick the `extension/` folder.
+It talks to the hosted server at `https://fitting-room.pythonhack000.workers.dev`. To use your local
+server instead, set `serverUrl` to `http://127.0.0.1:8787` and `appToken` to `dev-token` in `extension/config.js`.
 
 Deploy the server: create the KV namespace (`npx wrangler kv namespace create CACHE`), put its id in
 `wrangler.toml`, set the secrets (`npx wrangler secret put CLOTHSY_API_KEY`, `APP_TOKEN`), then
