@@ -1,0 +1,56 @@
+# Fitting Room Everywhere
+
+A Chrome extension that turns the whole web into one fitting room. Shop anywhere, press **Try on** on a
+product photo, and see the piece on your own photo. Pieces from every shop gather on one rack, where you
+can build an outfit from different stores and compare several pieces side by side, with prices.
+
+Built for HackTheFashion Global'26 on the [Clothsy AI try-on API](https://clothsyai.fabricvton.com/docs/api/).
+Track: Try-On Commerce.
+
+## What it does
+
+- **Try on from any shop.** A small button appears on product photos on any site. Right-click any image and
+  choose *Try this on* as a fallback. The extension reads the product name and price from the page's
+  structured data when the shop provides it.
+- **Outfits across stores.** Pick a top from one shop and trousers from another; the fitting room puts the
+  first piece on your photo and every next piece on the previous result.
+- **Side by side.** Pick up to four pieces and see them on you next to each other, with shop and price.
+- **Saved looks.** Every try-on stays on your computer, labelled as AI-generated, with links back to the shops.
+
+## How it uses the API
+
+The Clothsy key lives only on the server (`worker/`, a Cloudflare Worker), never in the extension.
+
+1. The extension fetches the garment photo itself and re-encodes it as a JPEG, because shops often serve
+   WebP, AVIF or redirects that the API does not accept.
+2. The server uploads the shopper's photo and the garment (`POST /images`, free) and caches the image ids.
+3. It starts the try-on (`POST /tryons`) with the product title and `consent: true`, then polls `GET /tryons/{id}`.
+4. The result bytes are stored as served, so the AI label in the file's metadata survives, and the same
+   photo and garment pair is never charged twice: the pair's hash is both the cache key and the Idempotency-Key.
+5. Live try-ons stop when the account is down to a reserve (`CREDIT_FLOOR`) and after a daily share per
+   install (`PER_INSTALL_DAILY`). Cached results are always free.
+
+Without a key the server runs in **preview mode**: everything works, and try-ons are clearly stamped previews.
+
+## Run it
+
+```bash
+npm test                 # unit tests: detection, rack, server logic with a fake Clothsy
+npm run dev              # local server on :8787 (preview mode) with a test shop at /shop/
+npm run test:e2e         # Chromium with the extension: shop button, try-on, outfit, compare
+```
+
+Load the extension: `chrome://extensions`, Developer mode, *Load unpacked*, pick the `extension/` folder.
+
+Deploy the server: create the KV namespace (`npx wrangler kv namespace create CACHE`), put its id in
+`wrangler.toml`, set the secrets (`npx wrangler secret put CLOTHSY_API_KEY`, `APP_TOKEN`), then
+`npx wrangler deploy`, and point `extension/config.js` at the deployed URL.
+
+## Privacy
+
+Your photo and your looks are stored in the extension on your computer. The photo is sent only to the
+Fitting Room server and Clothsy AI to make a try-on, and only after you confirm you are 18 or older and agree.
+
+## Licence
+
+MIT. Test images in `tests/fixtures` are drawn for this project.

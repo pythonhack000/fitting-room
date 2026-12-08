@@ -1,0 +1,86 @@
+// Fitting Room server (Cloudflare Worker). Holds the Clothsy key, caches every result, and guards the credits.
+// Without CLOTHSY_API_KEY it runs in mock mode: uploads and try-ons succeed without calling Clothsy,
+// so the extension can be built and tested without spending a single credit.
+import { makeClothsy, ClothsyError } from './clothsy.js'
+import { sha256Hex, resultKey, checkImage, parseTryon, validInstall, budgetVerdict, dayStamp, IMAGE_ID_TTL_S, RESULT_TTL_S } from './logic.js'
+
+const DEFAULT_FLOOR = 10, DEFAULT_PER_INSTALL = 12
+const KEY_PATH = /^\/result\/([a-f0-9]{64})$/
+
+const cors = (req) => ({
+  'Access-Control-Allow-Origin': req.headers.get('Origin') || '*',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, X-App-Token, X-Install-Id',
+  'Access-Control-Max-Age': '86400',
+  Vary: 'Origin',
+})
+const json = (req, status, body) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...cors(req) } })
+const fail = (req, status, code, error) => json(req, status, { success: false, code, error })
+const ok = (req, data) => json(req, 200, { success: true, data })
+
+export default {
+  async fetch(req, env, ctx, deps = {}) {
+    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(req) })
+    if (env.APP_TOKEN && req.headers.get('X-App-Token') !== env.APP_TOKEN) return fail(req, 401, 'UNAUTHORIZED', 'Unknown client.')
+    const live = Boolean(env.CLOTHSY_API_KEY)
+    const clothsy = live ? makeClothsy(env.CLOTHSY_API_KEY, deps) : null
+    const url = new URL(req.url)
+    try {
+      if (req.method === 'GET' && url.pathname === '/health') return ok(req, { mode: live ? 'live' : 'mock', credits: live ? await clothsy.credits() : null })
+      if (req.method === 'POST' && url.pathname === '/image') return await uploadImage(req, env, clothsy)
+      if (req.method === 'POST' && url.pathname === '/tryon') return await tryon(req, env, clothsy, deps.now ?? Date.now, deps.fetchImpl ?? fetch)
+      const m = req.method === 'GET' && url.pathname.match(KEY_PATH)
+      if (m) return await result(req, env, m[1])
+      return fail(req, 404, 'NOT_FOUND', 'No such endpoint.')
+    } catch (e) {
+      if (e instanceof ClothsyError) return fail(req, e.status >= 400 && e.status < 600 ? e.status : 502, e.code, e.message)
+      return fail(req, 500, 'INTERNAL_ERROR', 'Something went wrong. Try again in a moment.')
+    }
+  },
+}
+
+// Uploads cost nothing at Clothsy, but the same photo is still uploaded only once a day.
+async function uploadImage(req, env, clothsy) {
+  const bytes = new Uint8Array(await req.arrayBuffer())
+  const check = checkImage(req.headers.get('Content-Type'), bytes.byteLength)
+  if (!check.ok) return fail(req, 400, check.code, check.error)
+  const key = await sha256Hex(bytes)
+  if (!clothsy) return ok(req, { key, id: `mock_${key}` })
+  const cached = await env.CACHE.get(`img:${key}`)
+  if (cached) return ok(req, { key, id: cached })
+  const id = await clothsy.upload(bytes, check.type)
+  await env.CACHE.put(`img:${key}`, id, { expirationTtl: IMAGE_ID_TTL_S })
+  return ok(req, { key, id })
+}
+
+async function tryon(req, env, clothsy, now, fetchImpl) {
+  let body
+  try { body = await req.json() } catch { return fail(req, 400, 'BAD_JSON', 'Send a JSON body.') }
+  const parsed = parseTryon(body)
+  if (!parsed.ok) return fail(req, 400, parsed.code || 'BAD_REQUEST', parsed.error)
+  const t = parsed.value
+  const key = await resultKey(t.personKey, t.garmentKey)
+  if (await env.CACHE.get(`res:${key}`, 'arrayBuffer')) return ok(req, { key, cached: true })
+  if (!clothsy) return ok(req, { key, cached: false, mock: true })
+
+  const install = req.headers.get('X-Install-Id')
+  if (!validInstall(install)) return fail(req, 400, 'NO_INSTALL', 'Missing install id.')
+  const counter = `use:${install}:${dayStamp(now())}`
+  const usedToday = Number(await env.CACHE.get(counter)) || 0
+  const verdict = budgetVerdict({ credits: await clothsy.credits(), floor: Number(env.CREDIT_FLOOR ?? DEFAULT_FLOOR), usedToday, perInstallDaily: Number(env.PER_INSTALL_DAILY ?? DEFAULT_PER_INSTALL) })
+  if (!verdict.ok) return fail(req, 429, verdict.code, verdict.error)
+
+  const resultUrl = await clothsy.run({ personImageId: t.personImageId, garmentImageId: t.garmentImageId, title: t.title, idempotencyKey: key })
+  const img = await fetchImpl(resultUrl)
+  if (!img.ok) throw new ClothsyError(502, 'RESULT_DOWNLOAD_FAILED', 'The finished try-on could not be downloaded.')
+  // the bytes are stored exactly as served, so the AI label in the file's metadata survives
+  await env.CACHE.put(`res:${key}`, await img.arrayBuffer(), { expirationTtl: RESULT_TTL_S, metadata: { type: img.headers.get('Content-Type') || 'image/jpeg', title: t.title } })
+  await env.CACHE.put(counter, String(usedToday + 1), { expirationTtl: 2 * 86400 })
+  return ok(req, { key, cached: false })
+}
+
+async function result(req, env, key) {
+  const { value, metadata } = await env.CACHE.getWithMetadata(`res:${key}`, 'arrayBuffer')
+  if (!value) return fail(req, 404, 'NOT_FOUND', 'No saved try-on with that key.')
+  return new Response(value, { headers: { 'Content-Type': metadata?.type || 'image/jpeg', 'Cache-Control': 'private, max-age=86400', ...cors(req) } })
+}
