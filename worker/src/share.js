@@ -4,7 +4,7 @@ import { formatPrice } from '../../extension/src/detect.js'
 import { totalPrice } from '../../extension/src/rack.js'
 
 export const SHARE_ID_RE = /^[A-Za-z0-9_-]{22}$/
-const KEY_RE = /^[a-f0-9]{64}$/
+export const KEY_RE = /^[a-f0-9]{64}$/
 const MAX_PIECES = 4, MAX_TITLE = 120, MAX_SHOP = 60, MAX_URL = 2000
 
 /** 128 random bits, base64url: unguessable, so the link itself is the permission to look. */
@@ -25,13 +25,25 @@ const cleanPrice = (p) => {
   return { amount, currency }
 }
 
+/** The pieces of a look as plain, bounded text and web links only. */
+export const cleanItems = (items) => (Array.isArray(items) ? items.slice(0, MAX_PIECES) : [])
+  .map((it) => ({ title: clip(it?.title, MAX_TITLE) || 'Garment', shop: clip(it?.shop, MAX_SHOP), price: cleanPrice(it?.price), pageUrl: webUrl(it?.pageUrl) }))
+
 /** Validates a share request. Shop text is kept as plain text and escaped when the page is built. */
 export function parseShare(body) {
   if (!body || typeof body !== 'object' || !KEY_RE.test(body.key || '')) return { ok: false, error: 'Share a saved try-on.' }
-  const items = Array.isArray(body.items) ? body.items.slice(0, MAX_PIECES) : []
-  const clean = items.map((it) => ({ title: clip(it?.title, MAX_TITLE) || 'Garment', shop: clip(it?.shop, MAX_SHOP), price: cleanPrice(it?.price), pageUrl: webUrl(it?.pageUrl) }))
+  const clean = cleanItems(body.items)
   if (!clean.length) return { ok: false, error: 'Name at least one piece.' }
   return { ok: true, value: { key: body.key, items: clean } }
+}
+
+/** The list items naming each piece, linked to its shop page. */
+export function pieceRows(items) {
+  return items.map((it) => {
+    const name = it.pageUrl ? `<a href="${escapeHtml(it.pageUrl)}" rel="noopener noreferrer nofollow">${escapeHtml(it.title)}</a>` : escapeHtml(it.title)
+    const meta = [it.shop, formatPrice(it.price)].filter(Boolean).map(escapeHtml).join(' · ')
+    return `<li>${name}${meta ? ` <span>${meta}</span>` : ''}</li>`
+  }).join('')
 }
 
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
@@ -42,11 +54,7 @@ export function sharePage({ origin, id, items }) {
   const image = `${origin}/s/${id}/image`
   const names = items.map((x) => x.title).join(' and ')
   const total = items.length > 1 ? totalPrice(items) : null
-  const rows = items.map((it) => {
-    const name = it.pageUrl ? `<a href="${escapeHtml(it.pageUrl)}" rel="noopener noreferrer nofollow">${escapeHtml(it.title)}</a>` : escapeHtml(it.title)
-    const meta = [it.shop, formatPrice(it.price)].filter(Boolean).map(escapeHtml).join(' · ')
-    return `<li>${name}${meta ? ` <span>${meta}</span>` : ''}</li>`
-  }).join('')
+  const rows = pieceRows(items)
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(`A look: ${names}`)}</title>

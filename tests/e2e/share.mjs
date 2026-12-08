@@ -1,5 +1,6 @@
 // End-to-end run of sharing a look, against the local server in live mode with a fake Clothsy (no credits):
-// a real try-on, Share, the public page opened by a stranger without the extension, then Stop sharing.
+// a real try-on, Share, the public page opened by a stranger without the extension, then Stop sharing;
+// then two looks side by side, Ask friends, a stranger votes, the tally shows up, Close poll.
 // usage: npm run test:e2e:share
 import { chromium } from 'playwright'
 import { spawn } from 'node:child_process'
@@ -62,6 +63,37 @@ try {
   await panel.waitForSelector('.look .unshare', { state: 'hidden', timeout: 10000 })
   check((await (await page.goto(url)).status()) === 404, 'the link stops working after Stop sharing')
   console.log('stopped sharing: link answers 404')
+
+  // ask friends: two real looks side by side, one link, a stranger votes
+  const box2 = await shop.locator('#jacket').boundingBox()
+  await shop.mouse.move(box2.x + box2.width / 2, box2.y + box2.height / 2); await shop.waitForTimeout(200)
+  await shop.mouse.click(box2.x + box2.width - 60, box2.y + 28)
+  await panel.waitForFunction(() => document.getElementById('looksCount').textContent === '2', null, { timeout: 20000 })
+  await panel.click('#tabRack')
+  for (const t of ['Everyday cotton tee', 'Red overshirt']) await panel.locator('.item', { hasText: t }).locator('.cmp').click()
+  await panel.click('#barGo')
+  await panel.waitForSelector('#compare:not([hidden])', { timeout: 30000 })
+  await panel.click('#askFriends')
+  await panel.waitForSelector('#poll:not([hidden])', { timeout: 10000 })
+  const pollUrl = await panel.evaluate(async () => (await chrome.storage.local.get('poll')).poll.url)
+  const voter = await (await stranger.newContext()).newPage()
+  voter.on('pageerror', (e) => errors.push(`poll page: ${e.message}`))
+  check((await voter.goto(pollUrl)).status() === 200, 'the poll opens without the extension')
+  check(await voter.locator('figure img').evaluateAll((imgs) => imgs.length === 2 && imgs.every((i) => i.naturalWidth > 0)), 'both looks load on the poll')
+  check(!(await voter.textContent('main')).includes('1 vote'), 'counts stay hidden until you pick')
+  await voter.locator('figure').nth(1).locator('button').click()
+  await voter.waitForSelector('.pick')
+  check((await voter.locator('figure').nth(1).textContent()).includes('Your pick'), 'the page remembers the pick')
+  check(await voter.locator('h1').count() === 1 && await voter.locator('figure').count() === 2, 'one heading and two looks on the poll page')
+  await voter.setViewportSize({ width: 390, height: 844 }); await voter.screenshot({ path: resolve(OUT, 'poll-page.png'), fullPage: true })
+  await panel.click('#tabRack'); await panel.click('#tabLooks')   // opening Looks refreshes the tally
+  await panel.waitForFunction(() => document.querySelector('#pollVotes li.lead .n')?.textContent === '1 vote', null, { timeout: 10000 })
+  console.log('poll:', (await panel.locator('#pollVotes').innerText()).replace(/\n/g, ' | '))
+  await panel.screenshot({ path: resolve(OUT, 'panel-poll.png'), fullPage: true })
+  await panel.click('#pollClose')
+  await panel.waitForSelector('#poll', { state: 'hidden', timeout: 10000 })
+  check((await (await voter.goto(pollUrl)).status()) === 404, 'a closed poll link answers 404')
+  console.log('closed poll: link answers 404')
   check(!errors.length, `page errors: ${errors.join(' | ')}`)
   console.log('share e2e passed')
 } catch (e) {

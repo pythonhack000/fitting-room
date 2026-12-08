@@ -17,10 +17,14 @@ Track: Try-On Commerce.
 - **Side by side.** Pick up to four pieces and see them on you next to each other, with shop and price.
 - **Your size, checked.** Type your size once. Each piece says whether it is in stock in your size, which
   sizes are left, and links the shop's size guide, read from the product page (schema.org variants or Shopify).
+  Every look and outfit sums it up, such as *1 of 3 pieces not in your size*, before you buy and return.
 - **Saved looks.** Every try-on stays on your computer, labelled as AI-generated, with links back to the shops.
 - **Share a look.** One click copies a link to a small page with the try-on, the pieces and where to buy
   them. The link is unguessable, not indexed, and stops working the moment you press *Stop sharing*.
   Previews are never shared.
+- **Ask friends.** From a side-by-side compare, one link opens a *Which one should I get?* page. Friends
+  pick a look with one tap, without installing anything; the votes show up in your fitting room. One vote per
+  browser, and you can close the poll at any time.
 
 ## How it uses the API
 
@@ -43,7 +47,7 @@ Without a key the server runs in **preview mode**: everything works, and try-ons
 npm test                 # unit tests: detection, rack, server logic with a fake Clothsy
 npm run dev              # local server on :8787 (preview mode) with a test shop at /shop/
 npm run test:e2e         # Chromium with the extension: shop button, try-on, sizes, outfit, compare
-npm run test:e2e:share   # sharing a look, against a local stand-in for Clothsy (FAKE_CLOTHSY=1)
+npm run test:e2e:share   # sharing a look and a friends' poll, against a local stand-in for Clothsy
 ```
 
 Load the extension: `chrome://extensions`, Developer mode, *Load unpacked*, pick the `extension/` folder.

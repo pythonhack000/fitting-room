@@ -202,3 +202,76 @@ test('unknown share links answer 404 without the app token', async () => {
   assert.equal((await open(e, '/s/AAAAAAAAAAAAAAAAAAAAAA')).status, 404)
   assert.equal((await open(e, '/health')).status, 401)
 })
+
+// ---------- polls: friends pick between looks ----------
+async function liveKeys(n) {
+  const e = env({ CLOTHSY_API_KEY: 'k' }); const { deps } = fakeClothsy()
+  const keys = []
+  for (let i = 0; i < n; i++) {
+    const p = await (await call(e, deps, 'POST', '/image', { body: JPEG, type: 'image/jpeg' })).json()
+    const g = await (await call(e, deps, 'POST', '/image', { body: new Uint8Array([0xff, 0xd8, 50 + i]), type: 'image/jpeg' })).json()
+    const t = await (await call(e, deps, 'POST', '/tryon', { body: JSON.stringify({ personImageId: p.data.id, garmentImageId: g.data.id, personKey: p.data.key, garmentKey: g.data.key, consent: true }), type: 'application/json', install: `install-000${i}` })).json()
+    keys.push(t.data.key)
+  }
+  return { e, deps, keys }
+}
+const makePoll = (e, deps, keys, install = 'install-0001') => call(e, deps, 'POST', '/poll', { install, type: 'application/json',
+  body: JSON.stringify({ options: keys.map((key, i) => ({ key, items: [{ title: i ? 'Grey <b>coat</b>' : 'Red coat', shop: 's.com', price: null, pageUrl: 'https://s.com/p' }] })) }) })
+const visit = (e, path, { method = 'GET', cookie, form } = {}) => worker.fetch(new Request(`https://fr.example${path}`, {
+  method, redirect: 'manual',
+  headers: { ...(cookie ? { Cookie: cookie } : {}), ...(form ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}), 'CF-Connecting-IP': '198.51.100.7' },
+  body: form,
+}), e, {}, {})
+
+test('a poll of real looks opens for anyone, takes one vote per browser and lets them change it', async () => {
+  const { e, deps, keys } = await liveKeys(2)
+  const { data } = await (await makePoll(e, deps, keys)).json()
+  assert.match(data.url, /\/p\/[A-Za-z0-9_-]{22}$/)
+  const page = await visit(e, `/p/${data.id}`)
+  assert.equal(page.status, 200); assert.match(page.headers.get('Content-Security-Policy'), /form-action 'self'/)
+  const cookie = page.headers.get('Set-Cookie').split(';')[0]
+  assert.match(cookie, /^fr_voter=[A-Za-z0-9_-]{22}$/)
+  const html = await page.text()
+  assert.ok(html.includes('Grey &lt;b&gt;coat&lt;/b&gt;')); assert.ok(!html.includes('<script'))
+  assert.ok(html.includes(`/p/${data.id}/1/image`))
+
+  const vote = await visit(e, `/p/${data.id}`, { method: 'POST', cookie, form: 'choice=1' })
+  assert.equal(vote.status, 303); assert.equal(vote.headers.get('Location'), `/p/${data.id}`)
+  await visit(e, `/p/${data.id}`, { method: 'POST', cookie, form: 'choice=0' })    // changed their mind
+  await visit(e, `/p/${data.id}`, { method: 'POST', cookie: 'fr_voter=BBBBBBBBBBBBBBBBBBBBBB', form: 'choice=0' })
+  const tally = await (await call(e, deps, 'GET', `/poll/${data.id}`)).json()
+  assert.deepEqual(tally.data.votes, [2, 0])
+  const after = await (await visit(e, `/p/${data.id}`, { cookie })).text()
+  assert.ok(after.includes('2 votes')); assert.ok(after.includes('Your pick'))
+  const img = await visit(e, `/p/${data.id}/1/image`)
+  assert.equal(img.headers.get('Content-Type'), 'image/jpeg')
+})
+
+test('polls need two to four real looks and a valid choice', async () => {
+  const { e, deps, keys } = await liveKeys(2)
+  assert.equal((await makePoll(e, deps, keys.slice(0, 1))).status, 400)
+  const preview = await makePoll(e, deps, [keys[0], 'c'.repeat(64)])
+  assert.equal(preview.status, 409); assert.equal((await preview.json()).code, 'NOT_SHAREABLE')
+  const { data } = await (await makePoll(e, deps, keys)).json()
+  assert.equal((await visit(e, `/p/${data.id}`, { method: 'POST', cookie: 'fr_voter=AAAAAAAAAAAAAAAAAAAAAA', form: 'choice=7' })).status, 400)
+  assert.equal((await visit(e, `/p/${data.id}/5/image`)).status, 404)
+})
+
+test('only the owner reads the tally or closes the poll, and a closed poll is gone', async () => {
+  const { e, deps, keys } = await liveKeys(2)
+  const { data } = await (await makePoll(e, deps, keys)).json()
+  assert.equal((await call(e, deps, 'GET', `/poll/${data.id}`, { install: 'install-9999' })).status, 403)
+  assert.equal((await call(e, deps, 'DELETE', `/poll/${data.id}`, { install: 'install-9999' })).status, 403)
+  assert.equal((await call(e, deps, 'DELETE', `/poll/${data.id}`)).status, 200)
+  assert.equal((await visit(e, `/p/${data.id}`)).status, 404)
+  assert.equal((await call(e, deps, 'GET', `/poll/${data.id}`)).status, 404)
+})
+
+test('one network can only cast so many votes in a poll', async () => {
+  const { e, deps, keys } = await liveKeys(2)
+  e.VOTES_PER_NETWORK = '2'
+  const { data } = await (await makePoll(e, deps, keys)).json()
+  const codes = []
+  for (let i = 0; i < 3; i++) codes.push((await visit(e, `/p/${data.id}`, { method: 'POST', cookie: `fr_voter=${String(i).repeat(22)}`, form: 'choice=0' })).status)
+  assert.deepEqual(codes, [303, 303, 429])
+})

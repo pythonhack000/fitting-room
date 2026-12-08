@@ -3,6 +3,7 @@
 // so the extension can be built and tested without spending a single credit.
 import { makeClothsy, ClothsyError } from './clothsy.js'
 import { SHARE_ID_RE, newShareId, parseShare, sharePage } from './share.js'
+import { parsePoll, pollPage, tally, castVote, voterFrom, VOTER_COOKIE } from './poll.js'
 import { sha256Hex, resultKey, checkImage, parseTryon, validInstall, budgetVerdict, dayStamp, IMAGE_ID_TTL_S, RESULT_TTL_S } from './logic.js'
 
 const DEFAULT_FLOOR = 10, DEFAULT_PER_INSTALL = 12
@@ -11,6 +12,10 @@ const KEY_PATH = /^\/result\/([a-f0-9]{64})$/
 const PUBLIC_SHARE = /^\/s\/([A-Za-z0-9_-]{22})(\/image)?$/
 const SHARE_PATH = /^\/share\/([A-Za-z0-9_-]{22})$/
 const DEFAULT_SHARES_PER_DAY = 20
+const PUBLIC_POLL = /^\/p\/([A-Za-z0-9_-]{22})(?:\/(\d)\/image)?$/
+const POLL_PATH = /^\/poll\/([A-Za-z0-9_-]{22})$/
+const DEFAULT_VOTES_PER_NETWORK = 25   // a group chat behind one office or home connection still fits
+const VOTER_MAX_AGE_S = 365 * 86400
 
 const cors = (req) => ({
   'Access-Control-Allow-Origin': req.headers.get('Origin') || '*',
@@ -30,6 +35,9 @@ export default {
     // shared look pages are public: the unguessable id in the link is the permission
     const pub = req.method === 'GET' && url.pathname.match(PUBLIC_SHARE)
     if (pub) return openShare(env, url.origin, pub[1], Boolean(pub[2]))
+    const poll = url.pathname.match(PUBLIC_POLL)
+    if (poll && req.method === 'GET') return poll[2] === undefined ? openPoll(req, env, url, poll[1]) : pollImage(env, poll[1], Number(poll[2]))
+    if (poll && req.method === 'POST' && poll[2] === undefined) return vote(req, env, url, poll[1])
     if (env.APP_TOKEN && req.headers.get('X-App-Token') !== env.APP_TOKEN) return fail(req, 401, 'UNAUTHORIZED', 'Unknown client.')
     const live = Boolean(env.CLOTHSY_API_KEY)
     const clothsy = live ? makeClothsy(env.CLOTHSY_API_KEY, deps) : null
@@ -42,6 +50,9 @@ export default {
       if (req.method === 'POST' && url.pathname === '/share') return await createShare(req, env, url.origin, deps.now ?? Date.now)
       const d = req.method === 'DELETE' && url.pathname.match(SHARE_PATH)
       if (d) return await deleteShare(req, env, d[1])
+      if (req.method === 'POST' && url.pathname === '/poll') return await createPoll(req, env, url.origin, deps.now ?? Date.now)
+      const pm = url.pathname.match(POLL_PATH)
+      if (pm && (req.method === 'GET' || req.method === 'DELETE')) return await ownPoll(req, env, pm[1])
       return fail(req, 404, 'NOT_FOUND', 'No such endpoint.')
     } catch (e) {
       if (e instanceof ClothsyError) return fail(req, e.status >= 400 && e.status < 600 ? e.status : 502, e.code, e.message)
@@ -142,4 +153,67 @@ async function openShare(env, origin, id, wantsImage) {
   if (!value) return gone()
   if (wantsImage) return new Response(value, { headers: { ...PAGE_HEADERS, 'Content-Type': metadata?.type || 'image/jpeg' } })
   return new Response(sharePage({ origin, id, items: look.items }), { headers: { ...PAGE_HEADERS, 'Content-Type': 'text/html; charset=utf-8' } })
+}
+
+// ---------- polls ----------
+const POLL_CSP = "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+const readPoll = async (env, id) => { const raw = await env.CACHE.get(`poll:${id}`); return raw ? JSON.parse(raw) : null }
+const savePoll = (env, id, poll) => env.CACHE.put(`poll:${id}`, JSON.stringify(poll), { expirationTtl: RESULT_TTL_S })
+
+async function createPoll(req, env, origin, now) {
+  let body
+  try { body = await req.json() } catch { return fail(req, 400, 'BAD_JSON', 'Send a JSON body.') }
+  const parsed = parsePoll(body)
+  if (!parsed.ok) return fail(req, 400, 'BAD_REQUEST', parsed.error)
+  const install = req.headers.get('X-Install-Id')
+  if (!validInstall(install)) return fail(req, 400, 'NO_INSTALL', 'Missing install id.')
+  const stored = await Promise.all(parsed.value.map((o) => env.CACHE.get(`res:${o.key}`, 'arrayBuffer')))
+  if (stored.some((v) => !v)) return fail(req, 409, 'NOT_SHAREABLE', 'Only real try-ons can go in a poll. Previews stay on this computer.')
+  const counter = `shr:${install}:${dayStamp(now())}`, used = Number(await env.CACHE.get(counter)) || 0
+  if (used >= Number(env.SHARES_PER_DAY ?? DEFAULT_SHARES_PER_DAY)) return fail(req, 429, 'SHARE_LIMIT', 'That is enough shared looks for today.')
+  const id = newShareId()
+  await savePoll(env, id, { options: parsed.value, owner: install, at: now(), votes: {}, networks: {} })
+  await env.CACHE.put(counter, String(used + 1), { expirationTtl: 2 * 86400 })
+  return ok(req, { id, url: `${origin}/p/${id}` })
+}
+
+// the owner reads the tally from the extension, or closes the poll
+async function ownPoll(req, env, id) {
+  const poll = await readPoll(env, id)
+  if (!poll) return fail(req, 404, 'NOT_FOUND', 'That poll is closed.')
+  if (poll.owner !== req.headers.get('X-Install-Id')) return fail(req, 403, 'NOT_YOURS', 'Only the person who asked can see or close this poll.')
+  if (req.method === 'DELETE') { await env.CACHE.delete(`poll:${id}`); return ok(req, { id, deleted: true }) }
+  return ok(req, { id, votes: tally(poll), voters: Object.keys(poll.votes).length })
+}
+
+const voterCookie = (url, voter) => `${VOTER_COOKIE}=${voter}; Path=/p/; Max-Age=${VOTER_MAX_AGE_S}; HttpOnly; SameSite=Lax${url.protocol === 'https:' ? '; Secure' : ''}`
+
+async function openPoll(req, env, url, id) {
+  const poll = await readPoll(env, id)
+  if (!poll) return gone()
+  const known = voterFrom(req.headers.get('Cookie')), voter = known || newShareId()
+  const headers = { ...PAGE_HEADERS, 'Content-Security-Policy': POLL_CSP, 'Content-Type': 'text/html; charset=utf-8', ...(known ? {} : { 'Set-Cookie': voterCookie(url, voter) }) }
+  return new Response(pollPage({ origin: url.origin, id, poll, voter: known }), { headers })
+}
+
+async function pollImage(env, id, i) {
+  const poll = await readPoll(env, id)
+  const option = poll?.options[i]
+  if (!option) return gone()
+  const { value, metadata } = await env.CACHE.getWithMetadata(`res:${option.key}`, 'arrayBuffer')
+  if (!value) return gone()
+  return new Response(value, { headers: { ...PAGE_HEADERS, 'Content-Type': metadata?.type || 'image/jpeg' } })
+}
+
+async function vote(req, env, url, id) {
+  const poll = await readPoll(env, id)
+  if (!poll) return gone()
+  const raw = String((await req.formData().catch(() => null))?.get('choice') ?? '')
+  const choice = /^\d$/.test(raw) ? Number(raw) : NaN
+  const voter = voterFrom(req.headers.get('Cookie')) || newShareId()
+  const network = (await sha256Hex(req.headers.get('CF-Connecting-IP') || 'local')).slice(0, 16)   // never the raw address
+  const result = castVote(poll, { voter, choice, network, perNetwork: Number(env.VOTES_PER_NETWORK ?? DEFAULT_VOTES_PER_NETWORK) })
+  if (!result.ok) return new Response(result.error, { status: result.status, headers: { ...PAGE_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' } })
+  await savePoll(env, id, result.poll)
+  return new Response(null, { status: 303, headers: { ...PAGE_HEADERS, Location: `/p/${id}`, 'Set-Cookie': voterCookie(url, voter) } })
 }

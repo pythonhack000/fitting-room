@@ -2,13 +2,14 @@
 import { toggle, removeItem, shopsIn, totalPrice, COMPARE_MAX, OUTFIT_MAX } from './rack.js'
 import { formatPrice } from './detect.js'
 import { toJpeg, fetchGarment, previewTryon } from './images.js'
-import { health, uploadImage, startTryon, resultImage, createShare, deleteShare } from './api.js'
-import { sizeNote, safeHref } from './sizes.js'
+import { health, uploadImage, startTryon, resultImage, createShare, deleteShare, createPoll, pollTally, deletePoll } from './api.js'
+import { sizeNote, sizeVerdict, safeHref } from './sizes.js'
 import * as store from './store.js'
 
 const $ = (id) => document.getElementById(id)
 const STATUS_MS = 6000
-let state = { rack: [], compare: [], outfit: [], consent: false, mySize: '', looks: [], photo: null, busy: false, compareKeys: [] }
+const POLL_REFRESH_MS = 20000
+let state = { rack: [], compare: [], outfit: [], consent: false, mySize: '', poll: null, looks: [], photo: null, busy: false, compareKeys: [] }
 let statusTimer = 0
 
 function say(text, isError = false) {
@@ -74,7 +75,9 @@ function renderBar() {
   const items = mode === 'outfit' ? out : cmp, shops = shopsIn(state.rack, items.map((x) => x.id)).length
   const total = totalPrice(items)
   $('barTitle').textContent = mode === 'outfit' ? `Outfit of ${items.length} pieces` : `Compare ${items.length} pieces`
-  $('barSub').textContent = [`from ${shops} ${shops === 1 ? 'shop' : 'shops'}`, mode === 'outfit' && total ? formatPrice(total) : ''].filter(Boolean).join(' · ')
+  const fit = mode === 'outfit' ? sizeVerdict(items, state.mySize) : ''
+  $('barSub').textContent = [`from ${shops} ${shops === 1 ? 'shop' : 'shops'}`, mode === 'outfit' && total ? formatPrice(total) : '', fit].filter(Boolean).join(' · ')
+  $('barSub').classList.toggle('miss', /not in your size/i.test(fit))
   $('barGo').textContent = mode === 'outfit' ? 'Try on together' : 'Try on all'
   $('barGo').onclick = () => (mode === 'outfit' ? run(out, 'outfit') : runCompare(cmp))
 }
@@ -95,6 +98,8 @@ function lookCard(look) {
   }
   const total = look.items.length > 1 ? totalPrice(look.items) : null
   fig.querySelector('.total').textContent = total ? `Together ${formatPrice(total)}` : ''
+  const verdict = fig.querySelector('.verdict'), v = sizeVerdict(look.items, state.mySize)
+  verdict.textContent = v; verdict.classList.toggle('miss', /not in your size/i.test(v))
   const share = fig.querySelector('.share'), unshare = fig.querySelector('.unshare')
   share.hidden = look.preview; share.textContent = look.share ? 'Copy link' : 'Share'; unshare.hidden = !look.share
   share.addEventListener('click', () => shareLook(look))
@@ -109,12 +114,29 @@ function renderLooks() {
   $('looksEmpty').hidden = state.looks.length > 0; $('looksCount').textContent = state.looks.length
   const side = state.compareKeys.map((k) => state.looks.find((l) => l.key === k)).filter(Boolean)
   $('compare').hidden = side.length < 2
+  $('askFriends').hidden = side.some((l) => l.preview)   // previews never leave this computer
   $('compareGrid').replaceChildren(...side.map(lookCard))
+  renderPoll()
+}
+
+function renderPoll() {
+  const p = state.poll
+  $('poll').hidden = !p
+  if (!p) return
+  const top = Math.max(0, ...(p.votes || []))
+  $('pollVotes').replaceChildren(...p.options.map((o, i) => {
+    const li = document.createElement('li'), name = document.createElement('span'), n = document.createElement('span'), votes = p.votes?.[i] ?? 0
+    name.className = 'name'; name.textContent = `${'ABCD'[i]} · ${o.title}`
+    n.className = 'n'; n.textContent = `${votes} ${votes === 1 ? 'vote' : 'votes'}`
+    li.classList.toggle('lead', top > 0 && votes === top)
+    li.append(name, n); return li
+  }))
 }
 
 function showTab(name) {
   $('tabRack').setAttribute('aria-selected', String(name === 'rack')); $('tabLooks').setAttribute('aria-selected', String(name === 'looks'))
   $('rackView').hidden = name !== 'rack'; $('looksView').hidden = name !== 'looks'
+  if (name === 'looks') refreshPoll()
 }
 
 // ---------- actions ----------
@@ -196,6 +218,31 @@ async function removeLook(look) {
   } catch (e) { say(e?.message || 'That look could not be deleted. Try again.', true) }
 }
 
+// ---------- asking friends: one link, they pick a look ----------
+async function setPoll(poll) { state = { ...state, poll }; await store.setState({ poll }); renderPoll() }
+
+async function askFriends() {
+  const side = state.compareKeys.map((k) => state.looks.find((l) => l.key === k)).filter(Boolean)
+  try {
+    const options = side.map((l) => ({ key: l.key, items: l.items.map(({ title, shop, price, pageUrl }) => ({ title, shop, price, pageUrl })) }))
+    const { id, url } = await createPoll(options)
+    if (state.poll) await deletePoll(state.poll.id).catch(() => {})   // one open poll at a time; an old one may already be gone
+    await setPoll({ id, url, options: side.map((l) => ({ key: l.key, title: l.items.map((x) => x.title).join(' and ') })), votes: side.map(() => 0) })
+    say(await copy(url) ? 'Poll link copied. Send it to friends; their picks show up here.' : `Send this link to friends: ${url}`)
+  } catch (e) { say(e?.message || 'The poll could not be made. Try again.', true) }
+}
+
+async function refreshPoll() {
+  if (!state.poll) return
+  try { const t = await pollTally(state.poll.id); await setPoll({ ...state.poll, votes: t.votes }) }
+  catch (e) { if (e?.code === 'NOT_FOUND') await setPoll(null) }   // offline: keep the last counts
+}
+
+async function closePoll() {
+  try { await deletePoll(state.poll.id); await setPoll(null); say('The poll is closed and its link no longer works.') }
+  catch (e) { say(e?.message || 'The poll could not be closed. Try again.', true) }
+}
+
 async function loadLooks() { state = { ...state, looks: await store.allLooks() }; renderLooks() }
 
 async function takePending() {
@@ -210,10 +257,14 @@ async function takePending() {
 
 // ---------- start ----------
 async function init() {
-  const s = await store.getState(['rack', 'compare', 'outfit', 'consent', 'mySize'])
-  state = { ...state, rack: s.rack || [], compare: s.compare || [], outfit: s.outfit || [], consent: Boolean(s.consent), mySize: s.mySize || '', photo: (await store.loadPhoto()) || null }
+  const s = await store.getState(['rack', 'compare', 'outfit', 'consent', 'mySize', 'poll'])
+  state = { ...state, rack: s.rack || [], compare: s.compare || [], outfit: s.outfit || [], consent: Boolean(s.consent), mySize: s.mySize || '', poll: s.poll || null, photo: (await store.loadPhoto()) || null }
   renderRack(); await loadLooks()
   $('tabRack').onclick = () => showTab('rack'); $('tabLooks').onclick = () => showTab('looks')
+  $('askFriends').onclick = askFriends
+  $('pollCopy').onclick = async () => say(await copy(state.poll.url) ? 'Poll link copied.' : `Poll link: ${state.poll.url}`)
+  $('pollClose').onclick = closePoll
+  setInterval(() => { if (!$('looksView').hidden && !document.hidden) refreshPoll() }, POLL_REFRESH_MS)
   $('compareClose').onclick = () => { state = { ...state, compareKeys: [] }; renderLooks() }
   $('mySize').oninput = async (e) => {
     state = { ...state, mySize: e.target.value.trim().slice(0, 12) }

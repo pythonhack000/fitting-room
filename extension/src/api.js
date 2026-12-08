@@ -35,3 +35,8 @@ export const resultImage = (key) => request(`/result/${key}`)
 /** @returns {Promise<{ id: string, url: string }>} a link anyone can open; only real try-ons can be shared */
 export const createShare = (key, items) => request('/share', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, items }) })
 export const deleteShare = (id) => request(`/share/${id}`, { method: 'DELETE' })
+/** A "which one should I get?" link for 2 to 4 real looks. @returns {Promise<{ id: string, url: string }>} */
+export const createPoll = (options) => request('/poll', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ options }) })
+/** @returns {Promise<{ votes: number[], voters: number }>} */
+export const pollTally = (id) => request(`/poll/${id}`)
+export const deletePoll = (id) => request(`/poll/${id}`, { method: 'DELETE' })

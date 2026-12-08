@@ -39,8 +39,12 @@
     <ul class="rack" id="rack"></ul>
   </section>
   <section id="looksView" role="tabpanel" aria-labelledby="tabLooks" hidden>
+    <div id="poll" hidden>
+      <div class="sechead"><h2>Friends' picks</h2><div class="secacts"><button type="button" class="link" id="pollCopy">Copy link</button><button type="button" class="link" id="pollClose">Close poll</button></div></div>
+      <ol class="votes" id="pollVotes"></ol>
+    </div>
     <div id="compare" hidden>
-      <div class="sechead"><h2>Side by side</h2><button type="button" class="link" id="compareClose">Close</button></div>
+      <div class="sechead"><h2>Side by side</h2><div class="secacts"><button type="button" class="link" id="askFriends" title="Send a link where friends pick one">Ask friends</button><button type="button" class="link" id="compareClose">Close</button></div></div>
       <div class="compare" id="compareGrid"></div>
     </div>
     <p class="empty" id="looksEmpty">Your try-ons, kept on this computer.</p>
@@ -75,6 +79,7 @@
       <span class="ai">AI-generated · real fit may differ</span>
       <ul class="pieces"></ul>
       <span class="total"></span>
+      <span class="verdict"></span>
       <div class="lookacts">
         <button type="button" class="link share">Share</button>
         <button type="button" class="link unshare" hidden>Stop sharing</button>

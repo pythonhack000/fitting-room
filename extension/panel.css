@@ -77,10 +77,19 @@ main { padding: 0 var(--gap); }
 .pieces .shop { color: var(--ink3); }
 .total { font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .total:empty { display: none; }
+.verdict { font-size: 12px; color: var(--ink2); }
+.verdict:empty { display: none; }
+.verdict.miss, .barinfo span.miss { color: var(--danger); }
 .lookacts { display: flex; gap: 12px; flex-wrap: wrap; }
 .pieces .fit { display: block; font-size: 11px; }
 .sechead { display: flex; justify-content: space-between; align-items: baseline; padding-top: 16px; }
-#compare { border-bottom: 1px solid var(--line); }
+#compare, #poll { border-bottom: 1px solid var(--line); }
+.secacts { display: flex; gap: 14px; }
+.votes { list-style: none; padding: 10px 0 16px; display: grid; gap: 6px; font-size: 13px; }
+.votes li { display: flex; gap: 10px; align-items: baseline; }
+.votes .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.votes .n { font-variant-numeric: tabular-nums; color: var(--ink2); }
+.votes li.lead .n { color: var(--ink); font-weight: 500; }
 .compare { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; padding: 12px 0 20px; }
 .compare .lookacts { display: none; }
 

@@ -64,6 +64,20 @@ export function sizeNote(sizes, mySize) {
   return `${hit.size} is sold out · ${others.length ? `${others.join(', ')} in stock` : 'nothing else in stock'}`
 }
 
+/** true: in stock in my size, false: listed but not in my size, null: the shop listed no sizes. */
+export function fitsSize(sizes, mySize) {
+  if (!sizes?.length || !(mySize || '').trim()) return null
+  return sizes.some((s) => s.available && matches(s.size, mySize.trim()))
+}
+
+/** One line for a whole look, so a piece that will not fit is caught before anyone buys it. */
+export function sizeVerdict(items, mySize) {
+  const fits = items.map((it) => fitsSize(it.sizes, mySize))
+  const misses = fits.filter((f) => f === false).length
+  if (misses) return items.length === 1 ? 'Not in your size' : `${misses} of ${items.length} pieces not in your size`
+  return fits.length && fits.every((f) => f === true) ? 'All in your size' : ''
+}
+
 /** Shop-provided URLs end up in href attributes, so only http(s) links are kept. */
 export function safeHref(url) {
   try { const u = new URL(url); return u.protocol === 'https:' || u.protocol === 'http:' ? u.href : '' } catch { return '' }

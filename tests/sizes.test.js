@@ -47,3 +47,16 @@ test('safeHref only lets web links through', () => {
   assert.equal(safeHref('data:text/html,x'), '')
   assert.equal(safeHref(''), '')
 })
+
+test('sizeVerdict counts the pieces of a look that are not in your size', async () => {
+  const { sizeVerdict } = await import('../extension/src/sizes.js')
+  const ok = { sizes: [{ size: 'M', available: true }] }, gone = { sizes: [{ size: 'M', available: false }] }
+  const missing = { sizes: [{ size: 'S', available: true }] }, unknown = { sizes: [] }
+  assert.equal(sizeVerdict([ok, gone, missing], 'M'), '2 of 3 pieces not in your size')
+  assert.equal(sizeVerdict([ok, gone], 'm'), '1 of 2 pieces not in your size')
+  assert.equal(sizeVerdict([gone], 'M'), 'Not in your size')
+  assert.equal(sizeVerdict([ok, ok], 'M'), 'All in your size')
+  assert.equal(sizeVerdict([ok, unknown], 'M'), '')          // cannot vouch for a piece with no size data
+  assert.equal(sizeVerdict([ok, gone, unknown], 'M'), '1 of 3 pieces not in your size')
+  assert.equal(sizeVerdict([gone], ''), '')
+})
