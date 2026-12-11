@@ -90,7 +90,7 @@ export function bind(points, pose) {
 }
 
 /** Sine of the turn away from the camera: positive when the left shoulder goes back. */
-function turn(pose) {
+export function turn(pose) {
   const [a, b] = [pose[R_SHOULDER], pose[L_SHOULDER]], deep = (b[3] ?? 0) - (a[3] ?? 0)
   return deep / Math.hypot(dist(a, b), deep)
 }
@@ -106,6 +106,19 @@ export function bend({ points, pose, limbs, weights, depth }, live) {
     maps.forEach((m, k) => { const w = weights[i][k], q = apply(m, p); x += w * q[0]; y += w * q[1] })
     return [x, y]
   })
+}
+
+/**
+ * Which dressed pictures to show at this turn, as [view, strength], drawn in order. Between two pictures the
+ * nearer one shows alone for most of the way, so the two are only seen through each other briefly.
+ * @param views sorted by turn
+ */
+export function blend(views, at) {
+  const next = views.findIndex((v) => v.turn >= at)
+  if (next <= 0) return [[next < 0 ? views.at(-1) : views[0], 1]]
+  const from = views[next - 1], to = views[next]
+  const x = clamp(((at - from.turn) / (to.turn - from.turn) - 0.35) / 0.3, 0, 1), strength = x * x * (3 - 2 * x)
+  return strength >= 1 ? [[to, 1]] : strength <= 0 ? [[from, 1]] : [[from, 1], [to, strength]]
 }
 
 /** Lets loose fabric swing: each point springs to where the body puts it. Returns the next { at, speed }. */

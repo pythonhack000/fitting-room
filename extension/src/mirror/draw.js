@@ -59,34 +59,36 @@ export function makeStage(canvas) {
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, mips ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v)
     return t
   }
-  const frame = texture(true), before = texture(true), photo = texture(), cut = texture(), live = texture()
+  const frame = texture(true), live = texture()
   const fill = (t, src) => {
     gl.bindTexture(gl.TEXTURE_2D, t)
     if (src.data) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, src.width, src.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, src.data)
     else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src)
   }
-  const index = triangles(), empty = gl.createVertexArray(), mesh = gl.createVertexArray(), atBuf = gl.createBuffer(), fromBuf = gl.createBuffer()
+  const index = triangles(), empty = gl.createVertexArray(), mesh = gl.createVertexArray(), atBuf = gl.createBuffer()
   gl.bindVertexArray(mesh)
-  for (const [buf, name] of [[atBuf, 'at'], [fromBuf, 'from']]) {
+  const points2d = (buf, name) => {
     const loc = gl.getAttribLocation(cloth, name)
     gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0)
   }
+  points2d(atBuf, 'at')
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, index, gl.STATIC_DRAW)
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
   const use = (p, name, t, unit) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(gl.getUniformLocation(p, name), unit) }
   const uniform = (name) => gl.getUniformLocation(cloth, name)
 
-  let hasBefore = false
   return {
     resize: (w, h) => { if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h } gl.viewport(0, 0, w, h) },
     /** The fabric, the mask of the piece, the grid points on it, and the picture from before it was put on. */
-    setGarment: ({ bitmap, cloth: fabric, parts, points, before: then }) => {
-      fill(photo, fabric); fill(cut, parts)
-      hasBefore = Boolean(then)
-      fill(before, then || fabric); gl.generateMipmap(gl.TEXTURE_2D)
-      gl.bindBuffer(gl.ARRAY_BUFFER, fromBuf)
+    load: ({ bitmap, cloth: fabric, parts, points, before: then }) => {
+      const g = { photo: texture(), cut: texture(), before: texture(true), from: gl.createBuffer(), relight: then ? 1 : 0 }
+      fill(g.photo, fabric); fill(g.cut, parts)
+      fill(g.before, then || fabric); gl.generateMipmap(gl.TEXTURE_2D)
+      gl.bindBuffer(gl.ARRAY_BUFFER, g.from)
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(points.flatMap(([x, y]) => [x / bitmap.width, y / bitmap.height])), gl.STATIC_DRAW)
+      return g
     },
+    unload: (g) => { for (const t of [g.photo, g.cut, g.before]) gl.deleteTexture(t); gl.deleteBuffer(g.from) },
     setBodyParts: (parts) => fill(live, parts),
     drawCamera: (source) => {
       fill(frame, source); gl.generateMipmap(gl.TEXTURE_2D)
@@ -94,12 +96,12 @@ export function makeStage(canvas) {
       gl.bindVertexArray(empty); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
     },
     /** @param hands two circles as [x, y, radius] */
-    drawGarment: (points, hands, opacity) => {
+    drawGarment: (g, points, hands, opacity) => {
       gl.enable(gl.BLEND); gl.useProgram(cloth)
-      use(cloth, 'photo', photo, 0); use(cloth, 'cut', cut, 1); use(cloth, 'live', live, 2); use(cloth, 'now', frame, 3); use(cloth, 'before', before, 4)
-      gl.uniform1f(uniform('relight'), hasBefore ? 1 : 0)
+      use(cloth, 'photo', g.photo, 0); use(cloth, 'cut', g.cut, 1); use(cloth, 'live', live, 2); use(cloth, 'now', frame, 3); use(cloth, 'before', g.before, 4)
+      gl.uniform1f(uniform('relight'), g.relight)
       gl.uniform2f(uniform('size'), canvas.width, canvas.height); gl.uniform3fv(uniform('hands'), hands.flat()); gl.uniform1f(uniform('opacity'), opacity)
-      gl.bindVertexArray(mesh); gl.bindBuffer(gl.ARRAY_BUFFER, atBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(points.flat()), gl.DYNAMIC_DRAW)
+      gl.bindVertexArray(mesh); points2d(g.from, 'from'); gl.bindBuffer(gl.ARRAY_BUFFER, atBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(points.flat()), gl.DYNAMIC_DRAW)
       gl.drawElements(gl.TRIANGLES, index.length, gl.UNSIGNED_SHORT, 0)
     },
   }

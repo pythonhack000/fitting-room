@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { apply, torsoAffine, facesCamera, bind, bend, swing, steady } from '../extension/src/mirror/skin.js'
+import { apply, torsoAffine, facesCamera, bind, bend, blend, swing, steady } from '../extension/src/mirror/skin.js'
 
 // a person facing the camera: their left shoulder is on the right of the picture
 const JOINTS = { 11: [300, 100], 12: [200, 100], 13: [340, 180], 14: [160, 180], 15: [350, 260], 16: [150, 260], 23: [280, 300], 24: [220, 300] }
@@ -53,4 +53,16 @@ test('loose fabric trails a move, fitted fabric does not, and both settle', () =
   assert.ok(Math.abs(cloth.at[1][0] - 40) > 1 && Math.abs(cloth.at[1][0] - 40) <= 7.001)
   for (let i = 0; i < 80; i++) cloth = swing(cloth, target, [0, 1], 200)
   assert.ok(Math.abs(cloth.at[1][0] - 40) < 0.05)
+})
+
+test('the mirror shows the picture nearest the turn and only briefly two at once', () => {
+  const [left, front, right] = [{ turn: -0.4 }, { turn: 0 }, { turn: 0.4 }], views = [left, front, right]
+  assert.deepEqual(blend([front], 0.3), [[front, 1]])
+  assert.deepEqual(blend(views, -0.9), [[left, 1]])
+  assert.deepEqual(blend(views, 0.9), [[right, 1]])
+  assert.deepEqual(blend(views, 0.1), [[front, 1]])
+  assert.deepEqual(blend(views, 0.3), [[right, 1]])
+  const both = blend(views, 0.2)
+  assert.deepEqual(both.map(([v]) => v), [front, right])
+  assert.ok(Math.abs(both[1][1] - 0.5) < 1e-9)
 })

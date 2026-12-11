@@ -1,8 +1,8 @@
-// The live mirror. One camera picture is dressed by the try-on API; the clothes are then cut out of the result
-// and bent over the moving body, frame by frame, on this computer.
+// The live mirror. Pictures of the front and both sides are dressed by the try-on API; the clothes are then cut
+// out of the results and bent over the moving body, frame by frame, on this computer.
 import { loadBody } from './mirror/body.js'
 import { makeStage, grid } from './mirror/draw.js'
-import { bind, bend, swing, steady, facesCamera, torsoLength } from './mirror/skin.js'
+import { bind, bend, blend, swing, steady, turn, facesCamera, torsoLength } from './mirror/skin.js'
 import { keepNewPiece, fabric } from './mirror/cloth.js'
 import { CAMERA, cameraFromHost } from './mirror/camera.js'
 import { fetchGarment } from './images.js'
@@ -16,12 +16,15 @@ const EDGE_ROOM = 0.06         // the grid reaches this far past the piece
 const PICTURE_LASTS_MS = 3 * 3600_000   // clothes and light change, so an old picture is taken again
 const HAND_REACH = 0.28        // of a torso length
 const FADE = 0.15
+const SIDE_TURN = 0.4          // sine of the turn the side pictures are taken at
+const SIDE_WAIT_MS = 7000
+const SIDE_HOLD_MS = 400
 const SAME_SHAPE = 0.01
 const HANGER = '<svg viewBox="0 0 84 34" aria-hidden="true"><path d="M42 18v-4c5-1 6-9 0-9-4 0-5 3-5 5M42 18 8 33h68Z"/></svg>'
 const video = $('camera')
 
 let body, stage, rack = [], me = null, worn = null, wornId = null, busy = false
-let pose = null, opacity = 0, cloth = null
+let pose = null, opacity = 0
 const small = document.createElement('canvas')
 const dressed = new Map()      // garments already fitted to the current picture
 
@@ -44,26 +47,47 @@ function tick() {
     if (small.height !== height) { small.width = PARTS_WIDTH; small.height = height }
     small.getContext('2d').drawImage(video, 0, 0, small.width, small.height)
     stage.setBodyParts(body.liveParts(small, at))
-    const shows = pose && facesCamera(worn.pose, pose)
+    const shown = pose ? blend(worn, turn(pose)) : []
+    const shows = pose && shown.some(([view]) => facesCamera(view.pose, pose))
     opacity = Math.min(1, Math.max(0, opacity + (shows ? FADE : -FADE)))
-    if (!shows) cloth = null
-    if (pose && opacity > 0) {
-      cloth = swing(cloth, bend(worn, pose), worn.loose, torsoLength(pose))
-      stage.drawGarment(cloth.at, hands(pose), opacity)
+    for (const view of worn) if (!shows || !shown.some(([v]) => v === view)) view.hang = null
+    if (opacity > 0) for (const [view, strength] of shown) {
+      view.hang = swing(view.hang, bend(view, pose), view.loose, torsoLength(pose))
+      stage.drawGarment(view.drawn, view.hang.at, hands(pose), opacity * strength)
     }
   }
   video.requestVideoFrameCallback(tick)
 }
 
-async function takePicture() {
+async function snap() {
+  const canvas = new OffscreenCanvas(video.videoWidth, video.videoHeight), then = pose
+  canvas.getContext('2d').drawImage(video, 0, 0)
+  return { blob: await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.92 }), pose: then, width: canvas.width, height: canvas.height }
+}
+
+// waits for the shopper to turn far enough and hold it; gives up quietly, the mirror works from the front alone
+async function snapTurned(side, words) {
+  say(words)
+  const until = Date.now() + SIDE_WAIT_MS
+  let since = 0
+  while (Date.now() < until) {
+    await wait(60)
+    if (!pose || turn(pose) * side < SIDE_TURN) { since = 0; continue }
+    since ||= Date.now()
+    if (Date.now() - since >= SIDE_HOLD_MS) return snap()
+  }
+  return null
+}
+
+async function takePictures() {
   say('Face the camera, arms a little away from your sides')
   for (let s = COUNTDOWN_S; s > 0; s--) { $('count').textContent = s; await wait(1000) }
   $('count').textContent = ''
   if (!pose) throw new Error('Nobody in the picture. Step back so your head and hips both show.')
-  const canvas = new OffscreenCanvas(video.videoWidth, video.videoHeight)
-  canvas.getContext('2d').drawImage(video, 0, 0)
-  const then = pose
-  return { blob: await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.92 }), pose: then, width: canvas.width, height: canvas.height, at: Date.now() }
+  const front = await snap()
+  const left = await snapTurned(1, 'Now turn a little to your left and hold it')
+  const right = await snapTurned(-1, 'And a little to your right')
+  return { front, sides: [left, right].filter(Boolean), at: Date.now() }
 }
 
 // the box around the clothes in the dressed picture, with room for the mask's soft edge
@@ -81,28 +105,41 @@ function clothesBox({ data, width, height }, w, h) {
 
 // The joints come from the camera picture, not the dressed one: a detector that misjudges this body misjudges it
 // the same way live, so its error cancels out. That only holds while the try-on keeps the picture's shape.
-function jointsOn(bitmap) {
-  const sx = bitmap.width / me.width, sy = bitmap.height / me.height
-  return Math.abs(sx / sy - 1) < SAME_SHAPE ? me.pose.map(([x, y, v]) => [x * sx, y * sy, v]) : null
+function jointsOn(bitmap, shot) {
+  const sx = bitmap.width / shot.width, sy = bitmap.height / shot.height
+  return Math.abs(sx / sy - 1) < SAME_SHAPE ? shot.pose.map(([x, y, v, z]) => [x * sx, y * sy, v, z * sx]) : null
 }
 
 async function dress(item) {
-  if (!me) { me = await takePicture(); await store.saveMirrorPicture(me) }
+  if (!me) { me = await takePictures(); await store.saveMirrorPicture(me) }
   say('')
-  const garment = await fetchGarment(item.imageUrl)
-  const [p, g] = await Promise.all([uploadImage(me.blob), uploadImage(garment)])
+  const garment = await fetchGarment(item.imageUrl), { sides } = me
+  const views = [await dressShot(item, garment, me.front)]
+  await store.saveLook({ key: views[0].key, at: Date.now(), items: [item], blob: views[0].blob, preview: false })
+  // the sides follow on their own; the front can be worn meanwhile
+  for (const shot of sides) {
+    dressShot(item, garment, shot).then((view) => {
+      if (!dressed.has(item.id) || dressed.get(item.id) !== views) return stage.unload(view.drawn)
+      views.push(view); views.sort((a, b) => a.turn - b.turn)
+    }, () => say('One side did not come out. The front still works.'))
+  }
+  return views
+}
+
+async function dressShot(item, garment, shot) {
+  const [p, g] = await Promise.all([uploadImage(shot.blob), uploadImage(garment)])
   const done = await startTryon({ personImageId: p.id, garmentImageId: g.id, personKey: p.key, garmentKey: g.key, title: item.title })
   if (done.mock) throw new Error('The server has no try-on key, so the mirror cannot dress you.')
   const blob = await resultImage(done.key)
-  await store.saveLook({ key: done.key, at: Date.now(), items: [item], blob, preview: false })
   const bitmap = await createImageBitmap(blob)
   const found = body.still(bitmap)
-  const aligned = jointsOn(bitmap), joints = aligned || found.pose
+  const aligned = jointsOn(bitmap, shot), joints = aligned || found.pose
   if (!joints) throw new Error('The try-on came back without a clear body. Try a new picture.')
-  const before = aligned ? await createImageBitmap(me.blob) : null
+  const before = aligned ? await createImageBitmap(shot.blob) : null
   const parts = before ? keepNewPiece(found.parts, before, bitmap) : found.parts
   const points = grid(clothesBox(parts, bitmap.width, bitmap.height))
-  return { bitmap, parts, before, cloth: fabric(bitmap, parts), ...bind(points, joints) }
+  const drawn = stage.load({ bitmap, parts, before, points, cloth: fabric(bitmap, parts) })
+  return { key: done.key, blob, drawn, turn: turn(joints), hang: null, ...bind(points, joints) }
 }
 
 // a try-on takes a minute or two: the clock shows it is still working
@@ -124,8 +161,7 @@ async function pick(item) {
   busy = true; renderRail()
   try {
     if (!dressed.has(item.id)) dressed.set(item.id, await withClock(item, () => dress(item)))
-    worn = dressed.get(item.id); wornId = item.id; opacity = 0; cloth = null
-    stage.setGarment(worn)
+    worn = dressed.get(item.id); wornId = item.id; opacity = 0
     $('note').hidden = false; $('repose').hidden = false
     say(item.title)
   } catch (e) {
@@ -189,13 +225,13 @@ document.body.classList.toggle('inshop', Boolean(inShop))
 
 const saved = await store.getState(['rack', 'consent'])
 const kept = await store.loadMirrorPicture()
-me = kept && Date.now() - kept.at < PICTURE_LASTS_MS ? kept : null
+me = kept?.front && Date.now() - kept.at < PICTURE_LASTS_MS ? kept : null
 $('repose').hidden = !me
 rack = saved.rack || []
 $('consent').checked = Boolean(saved.consent)
 $('consent').onchange = (e) => store.setState({ consent: e.target.checked })
 $('open').onclick = open
-$('repose').onclick = () => { if (busy) return; store.deleteMirrorPicture(); me = null; worn = null; wornId = null; dressed.clear(); $('note').hidden = true; $('repose').hidden = true; renderRail(); say('Pick a piece and the mirror takes a new picture') }
+$('repose').onclick = () => { if (busy) return; store.deleteMirrorPicture(); me = null; worn = null; wornId = null; for (const views of dressed.values()) for (const view of views) stage.unload(view.drawn); dressed.clear(); $('note').hidden = true; $('repose').hidden = true; renderRail(); say('Pick a piece and the mirror takes a new picture') }
 chrome.storage.onChanged.addListener((changes) => { if (changes.rack) { rack = changes.rack.newValue || []; renderRail() } })
 renderRail()
 if (inShop && saved.consent) open()

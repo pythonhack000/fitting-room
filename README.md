@@ -12,8 +12,8 @@ Track: Try-On Commerce.
 - **Try on from any shop.** A small button appears on product photos on any site. Right-click any image and
   choose *Try this on* as a fallback. The extension reads the product name and price from the page's
   structured data when the shop provides it.
-- **Live mirror.** Press **Try on** and a small mirror opens beside the product photo. Clothsy dresses one picture of you, the
-  extension cuts the clothes out of the result and bends them over your moving body at camera speed. The video
+- **Live mirror.** Press **Try on** and a small mirror opens beside the product photo. Clothsy dresses pictures of you from the front and both sides, the
+  extension cuts the clothes out of the results and bends them over your moving body at camera speed. The video
   stays on your computer. It shows the front only: turn around and the piece fades out.
 - **Outfits across stores.** Pick a top from one shop and trousers from another; the fitting room puts the
   first piece on your photo and every next piece on the previous result.
