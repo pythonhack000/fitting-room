@@ -1,0 +1,28 @@
+:root { --ink: #16130f; --lamp: #fff4df; font: 15px/1.45 "Avenir Next", "Segoe UI", sans-serif; color: var(--lamp); background: #16130f; }
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+body { height: 100vh; overflow: hidden; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.top button { pointer-events: auto; }
+:focus-visible { outline: 2px solid var(--lamp); outline-offset: 3px; }
+#glass { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+#start { position: fixed; inset: 0; display: grid; align-content: center; justify-items: start; gap: 18px; padding: 0 8vw 12vh; background: var(--ink); z-index: 2; }
+h1 { font: 500 clamp(34px, 5vw, 68px)/1.04 Didot, "Bodoni 72", Georgia, serif; max-width: 15ch; text-wrap: balance; }
+#start p { max-width: 52ch; color: #cdbfa8; }
+#start label { display: flex; gap: 10px; align-items: baseline; }
+input { accent-color: var(--lamp); }
+#open { background: var(--lamp); color: var(--ink); padding: 12px 22px; font-weight: 600; }
+.top { position: fixed; z-index: 3; pointer-events: none; inset: 0 0 auto; display: flex; justify-content: space-between; gap: 20px; padding: 20px 24px 48px; background: linear-gradient(rgba(22, 19, 15, .6), transparent); text-shadow: 0 1px 3px rgba(0, 0, 0, .5); }
+#count { position: fixed; inset: 0; display: grid; place-items: center; font: 500 38vh/1 Didot, "Bodoni 72", Georgia, serif; pointer-events: none; text-shadow: 0 2px 30px rgba(0, 0, 0, .4); }
+/* a clothes rail: the pieces hang from it */
+#rail { position: fixed; inset: auto 0 0; height: 168px; display: flex; gap: 22px; padding: 0 28px; overflow-x: auto; background: linear-gradient(transparent, rgba(22, 19, 15, .75)); }
+#rail::before { content: ""; position: absolute; left: 0; top: 18px; width: 100%; height: 4px; border-radius: 2px; background: #b9ada0; box-shadow: 0 2px 4px rgba(0, 0, 0, .5); }
+#rail button { position: relative; flex: none; width: 84px; padding-top: 12px; display: block; transform-origin: 50% 20px; transition: transform .2s; }
+#rail svg { display: block; width: 84px; height: 34px; fill: none; stroke: #efe6d8; stroke-width: 2.5; position: relative; }
+#rail img { display: block; width: 72px; height: 92px; margin: -2px auto 0; object-fit: cover; background: #fff; }
+#rail button:hover { transform: rotate(2deg); }
+#rail button[aria-pressed="true"] img { outline: 3px solid var(--lamp); }
+#rail button:disabled { opacity: .45; cursor: default; transform: none; }
+#rail p { align-self: center; padding-top: 20px; max-width: 46ch; }
+#note { position: fixed; right: 24px; bottom: 176px; font-size: 13px; text-shadow: 0 1px 3px rgba(0, 0, 0, .7); }
+@media (prefers-reduced-motion: reduce) { #rail button { transition: none; } #rail button:hover { transform: none; } }

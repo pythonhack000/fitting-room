@@ -12,6 +12,9 @@ Track: Try-On Commerce.
 - **Try on from any shop.** A small button appears on product photos on any site. Right-click any image and
   choose *Try this on* as a fallback. The extension reads the product name and price from the page's
   structured data when the shop provides it.
+- **Live mirror.** Turn on the camera and pick a piece from the rail. Clothsy dresses one picture of you, the
+  extension cuts the clothes out of the result and bends them over your moving body at camera speed. The video
+  stays on your computer. It shows the front only: turn around and the piece fades out.
 - **Outfits across stores.** Pick a top from one shop and trousers from another; the fitting room puts the
   first piece on your photo and every next piece on the previous result.
 - **Side by side.** Pick up to four pieces and see them on you next to each other, with shop and price.
@@ -52,6 +55,9 @@ npm run test:e2e         # Chromium with the extension: shop button, try-on, siz
 npm run test:e2e:share   # sharing a look and a friends' poll, against a local stand-in for Clothsy
 ```
 
+The mirror has its own check, which needs a recording of one person facing the camera:
+`node tests/e2e/mirror.mjs camera.mjpeg`.
+
 Load the extension: `chrome://extensions`, Developer mode, *Load unpacked*, pick the `extension/` folder.
 It talks to the hosted server at `https://fitting-room.pythonhack000.workers.dev`. To use your local
 server instead, set `serverUrl` to `http://127.0.0.1:8787` and `appToken` to `dev-token` in `extension/config.js`.
@@ -68,4 +74,4 @@ A look becomes visible to others only when you share it, and only to people who 
 
 ## Licence
 
-MIT. Test images in `tests/fixtures` are drawn for this project.
+MIT. The mirror uses [MediaPipe](https://github.com/google-ai-edge/mediapipe) (Apache-2.0) to find the body. Test images in `tests/fixtures` are drawn for this project.

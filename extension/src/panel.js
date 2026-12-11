@@ -287,6 +287,7 @@ async function init() {
   renderRack(); await loadLooks()
   $('tabRack').onclick = () => showTab('rack'); $('tabLooks').onclick = () => showTab('looks')
   $('askFriends').onclick = askFriends
+  $('mirror').onclick = () => chrome.tabs.create({ url: 'mirror.html' })
   $('pollCopy').onclick = async () => say(await copy(state.poll.url) ? 'Poll link copied.' : `Poll link: ${state.poll.url}`)
   $('pollClose').onclick = closePoll
   $('buyGo').onclick = buyWinner
