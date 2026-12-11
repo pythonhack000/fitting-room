@@ -46,8 +46,16 @@ try {
     // the button sits in a closed shadow root at the photo's top right corner
     await shop.mouse.move(box.x + box.width - 60, box.y + 28); await shop.mouse.click(box.x + box.width - 60, box.y + 28)
   }
+  // the button opens the mirror and puts the piece on the rack; the photo try-on is pressed there
+  const tryFromRack = async (sel, rackCount) => {
+    await pressTryOn(sel)
+    await panel.waitForFunction((n) => document.getElementById('rackCount').textContent === n, String(rackCount), { timeout: 10000 })
+    for (let i = 0; i < 20 && !shop.frames().some((f) => f.url().includes('/mirror.html')); i++) await shop.waitForTimeout(250)
+    check(shop.frames().some((f) => f.url().includes('/mirror.html')), 'the mirror should open on the shop page')
+    await panel.click('#tabRack'); await panel.locator('.item .try').first().click()
+  }
   await shop.goto(SHOP); await shop.waitForTimeout(800)
-  await pressTryOn('#main')
+  await tryFromRack('#main', 1)
   await panel.waitForFunction(() => document.getElementById('looksCount').textContent === '1', null, { timeout: 20000 })
   const first = await panel.evaluate(() => ({ title: document.querySelector('.look .pieces a')?.textContent, ai: document.querySelector('.look .ai')?.textContent, rack: document.getElementById('rackCount').textContent, verdict: document.querySelector('.look .verdict')?.textContent }))
   check(first.verdict === 'Not in your size', `the look should warn that M is sold out, got ${first.verdict}`)
@@ -62,8 +70,8 @@ try {
   console.log('size:', fitText)
   check(await panel.locator('#looks .look .share').first().isHidden(), 'previews must not offer a share link')
 
-  await pressTryOn('#jacket'); await panel.waitForFunction(() => document.getElementById('looksCount').textContent === '2', null, { timeout: 20000 })
-  await pressTryOn('#trousers'); await panel.waitForFunction(() => document.getElementById('looksCount').textContent === '3', null, { timeout: 20000 })
+  await tryFromRack('#jacket', 2); await panel.waitForFunction(() => document.getElementById('looksCount').textContent === '2', null, { timeout: 20000 })
+  await tryFromRack('#trousers', 3); await panel.waitForFunction(() => document.getElementById('looksCount').textContent === '3', null, { timeout: 20000 })
   const logo = await shop.locator('.logo').boundingBox()
   await shop.mouse.move(logo.x + 20, logo.y + 20); await shop.waitForTimeout(200)
   check(await panel.evaluate(() => document.getElementById('rackCount').textContent) === '3', 'the logo must not be offered for try-on')

@@ -13,7 +13,7 @@ id = "b0a92708ee354810b370889d60379e14"
 
 [vars]
 CREDIT_FLOOR = "10"        # live try-ons stop when the account is down to this many credits
-PER_INSTALL_DAILY = "12"   # live try-ons per extension install per day; cached results are free
+PER_INSTALL_DAILY = "30"   # live try-ons per extension install per day; cached results are free
 
 # Secrets, set with `npx wrangler secret put <NAME>`, never committed:
 #   CLOTHSY_API_KEY  the hackathon key (without it the server runs in preview mode)

@@ -88,14 +88,50 @@
   host.addEventListener('mouseleave', hideSoon)
   addEventListener('scroll', () => { if (target) place(target) }, { passive: true })
 
+  // the mirror hangs beside the product photo, or over its lower corner when the page has no room
+  const MIRROR_W = 340, MIRROR_H = 453, GAP = 12
+  let mirror = null
+  function showMirror(url, photo) {
+    mirror?.remove()
+    mirror = document.createElement('div')
+    const clamp = (v, max) => Math.min(Math.max(GAP, v), Math.max(GAP, max))
+    const right = photo.right + GAP, left = photo.left - GAP - MIRROR_W
+    const x = right + MIRROR_W <= innerWidth - GAP ? right : left >= GAP ? left : photo.right - MIRROR_W
+    mirror.style.cssText = `all:initial;position:fixed;z-index:2147483646;left:${clamp(x, innerWidth - MIRROR_W - GAP)}px;top:${clamp(photo.top, innerHeight - MIRROR_H - GAP)}px;width:${MIRROR_W}px;height:${MIRROR_H}px`
+    const inside = mirror.attachShadow({ mode: 'closed' })
+    inside.innerHTML = `<style>
+      iframe{border:0;width:100%;height:100%;display:block;border-radius:14px;background:#16130f;box-shadow:0 10px 30px rgba(0,0,0,.28)}
+      div{position:absolute;inset:0 48px auto 0;height:40px;cursor:grab;touch-action:none} div:active{cursor:grabbing}
+      button{all:unset;position:absolute;top:6px;right:6px;width:34px;height:34px;text-align:center;font:24px/32px sans-serif;color:#fff;text-shadow:0 1px 4px #000;cursor:pointer}
+      button:focus-visible{outline:2px solid #fff;border-radius:6px}
+    </style><iframe title="Live mirror"></iframe><div></div><button type="button" aria-label="Close the mirror">×</button>`
+    inside.querySelector('iframe').src = url
+    const box = mirror
+    inside.querySelector('button').onclick = () => box.remove()
+    const bar = inside.querySelector('div')
+    bar.onpointerdown = (down) => {
+      const { left: l, top: t } = box.getBoundingClientRect()
+      bar.setPointerCapture(down.pointerId)
+      bar.onpointermove = (e) => {
+        box.style.left = `${clamp(l + e.clientX - down.clientX, innerWidth - MIRROR_W - GAP)}px`
+        box.style.top = `${clamp(t + e.clientY - down.clientY, innerHeight - MIRROR_H - GAP)}px`
+      }
+      bar.onpointerup = () => { bar.onpointermove = null }
+    }
+    document.documentElement.appendChild(box)
+  }
+
   btn.addEventListener('click', async (e) => {
     e.preventDefault(); e.stopPropagation()
     if (!target) return
     const imageUrl = new URL(detect.bestFromSrcset(target.srcset, target.currentSrc || target.src), location.href).href
     const item = detect.garmentFor({ imageUrl, alt: target.alt, page: await pageInfo() })
     try {
-      await chrome.runtime.sendMessage({ type: 'add-item', item, tryNow: true })
-      label.textContent = 'In your fitting room'; btn.className = 'done'
+      const photo = target.getBoundingClientRect()
+      const { url } = await chrome.runtime.sendMessage({ type: 'open-mirror', item })
+      if (!url) throw new Error('no mirror')
+      showMirror(url, photo)
+      label.textContent = 'In the mirror'; btn.className = 'done'
     } catch {
       label.textContent = 'Reload the page'
     }

@@ -28,6 +28,11 @@ export const savePhoto = (blob) => tx('photo', 'readwrite', (s) => s.put(blob, '
 export const loadPhoto = () => tx('photo', 'readonly', (s) => s.get('me'))
 export const deletePhoto = () => tx('photo', 'readwrite', (s) => s.delete('me'))
 
+// the picture the mirror had dressed, kept so a reload picks the same try-on up again without paying twice
+export const saveMirrorPicture = (picture) => tx('photo', 'readwrite', (s) => s.put(picture, 'mirror'))
+export const loadMirrorPicture = () => tx('photo', 'readonly', (s) => s.get('mirror'))
+export const deleteMirrorPicture = () => tx('photo', 'readwrite', (s) => s.delete('mirror'))
+
 /** look: { key, at, items: [{ id, title, shop, price, pageUrl, imageUrl, sizes, sizeGuide }], blob, preview, share?: { id, url } } */
 export const saveLook = (look) => tx('looks', 'readwrite', (s) => s.put(look))
 export const deleteLook = (key) => tx('looks', 'readwrite', (s) => s.delete(key))

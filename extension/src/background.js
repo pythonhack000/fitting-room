@@ -1,5 +1,5 @@
 // Service worker: keeps the rack in storage and opens the fitting room next to the shop.
-import { addItem } from './rack.js'
+import { addItem, itemId } from './rack.js'
 
 const MENU_ID = 'fitting-room-try-on'
 
@@ -22,7 +22,24 @@ async function openPanel(tabId) {
   }
 }
 
+let hostStarting = null
+async function cameraHost() {
+  if (await chrome.offscreen.hasDocument()) return
+  hostStarting ??= chrome.offscreen.createDocument({ url: 'offscreen.html', reasons: ['USER_MEDIA'], justification: 'Camera for the mirror shown next to a product' }).finally(() => { hostStarting = null })
+  await hostStarting
+}
+
+// one use: lets the mirror opened by this click, and no other frame, run on the shop page
+async function mirrorTicket(item) {
+  const id = crypto.randomUUID()
+  await addToRack(item, false)
+  await chrome.storage.session.set({ mirrorTicket: { id, itemId: itemId(item) } })
+  return chrome.runtime.getURL(`mirror.html?ticket=${id}`)
+}
+
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  if (msg?.type === 'camera-host') { cameraHost().then(() => reply({ ok: true }), () => reply({ ok: false })); return true }
+  if (msg?.type === 'open-mirror' && msg.item?.imageUrl) { mirrorTicket(msg.item).then((url) => reply({ url }), () => reply({})); return true }
   if (msg?.type !== 'add-item' || !msg.item?.imageUrl) return false
   const tabId = sender.tab?.id
   if (tabId !== undefined) openPanel(tabId)    // first, while the click still counts as a user action

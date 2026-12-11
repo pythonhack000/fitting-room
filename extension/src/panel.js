@@ -183,7 +183,7 @@ function ready() {
 async function tryChain(items) {
   let person = state.photo, last = null
   for (const [i, item] of items.entries()) {
-    say(items.length > 1 ? `Trying on ${i + 1} of ${items.length}: ${item.title}` : `Trying on ${item.title}. This takes about half a minute.`)
+    say(items.length > 1 ? `Trying on ${i + 1} of ${items.length}: ${item.title}` : `Trying on ${item.title}. This takes a minute or two.`)
     const garment = await fetchGarment(item.imageUrl)
     const [p, g] = await Promise.all([uploadImage(person), uploadImage(garment)])
     last = await startTryon({ personImageId: p.id, garmentImageId: g.id, personKey: p.key, garmentKey: g.key, title: item.title })

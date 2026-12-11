@@ -31,6 +31,26 @@ export async function loadBody() {
   const stillParts = await make(ImageSegmenter, partsModel, 'IMAGE', masks)
 
   // one byte per channel: clothes, then hair and face, then bare skin
+  // stray patches of wallpaper also get called clothes; only the biggest patch is the person
+  function biggestPatch({ data, width, height }) {
+    const patch = new Int32Array(width * height), stack = []
+    let best = 0, bestSize = 0, count = 0
+    for (let seed = 0; seed < patch.length; seed++) {
+      if (!data[seed * 4] || patch[seed]) continue
+      let size = 0
+      patch[seed] = ++count; stack.push(seed)
+      while (stack.length) {
+        const i = stack.pop(), x = i % width
+        size++
+        for (const n of [x > 0 ? i - 1 : -1, x < width - 1 ? i + 1 : -1, i - width, i + width]) {
+          if (n >= 0 && n < patch.length && data[n * 4] && !patch[n]) { patch[n] = count; stack.push(n) }
+        }
+      }
+      if (size > bestSize) { best = count; bestSize = size }
+    }
+    for (let i = 0; i < patch.length; i++) if (patch[i] !== best) data[i * 4] = 0
+  }
+
   function partsImage(result) {
     const mask = result.categoryMask, classes = mask.getAsUint8Array(), out = new Uint8Array(classes.length * 4)
     classes.forEach((c, i) => {
@@ -53,6 +73,7 @@ export async function loadBody() {
     still: (bitmap) => {
       const found = stillPose.detect(bitmap).landmarks[0]
       let parts; stillParts.segment(bitmap, (r) => { parts = partsImage(r) })
+      biggestPatch(parts)
       return { pose: found ? toPixels(found, bitmap.width, bitmap.height) : null, parts }
     },
   }
