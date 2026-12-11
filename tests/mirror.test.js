@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { apply, torsoAffine, facesCamera, bind, bend, steady } from '../extension/src/mirror/skin.js'
+import { apply, torsoAffine, facesCamera, bind, bend, swing, steady } from '../extension/src/mirror/skin.js'
 
 // a person facing the camera: their left shoulder is on the right of the picture
 const JOINTS = { 11: [300, 100], 12: [200, 100], 13: [340, 180], 14: [160, 180], 15: [350, 260], 16: [150, 260], 23: [280, 300], 24: [220, 300] }
@@ -37,4 +37,20 @@ test('steadying damps jitter and lets real movement through', () => {
   const at = (x) => [[x, 0, 1]]
   assert.ok(steady(at(0), at(1), 200)[0][0] < 0.5)
   assert.equal(steady(at(0), at(80), 200)[0][0], 80)
+})
+
+test('turning the left shoulder back carries the chest towards it and leaves the shoulders where they are', () => {
+  const live = pose.map((p, i) => (i === 11 ? [...p, 60] : i === 12 ? [...p, -60] : p))
+  const [chest, shoulder] = bend(bind([[250, 170], [300, 100]], pose), live)
+  assert.ok(chest[0] > 258, `chest at ${chest}`)
+  assert.ok(Math.abs(shoulder[0] - 300) < 15, `shoulder at ${shoulder}`)
+})
+
+test('loose fabric trails a move, fitted fabric does not, and both settle', () => {
+  const start = swing(null, [[0, 0], [0, 0]], [0, 1], 200), target = [[40, 0], [40, 0]]
+  let cloth = swing(start, target, [0, 1], 200)
+  assert.equal(cloth.at[0][0], 40)
+  assert.ok(Math.abs(cloth.at[1][0] - 40) > 1 && Math.abs(cloth.at[1][0] - 40) <= 7.001)
+  for (let i = 0; i < 80; i++) cloth = swing(cloth, target, [0, 1], 200)
+  assert.ok(Math.abs(cloth.at[1][0] - 40) < 0.05)
 })

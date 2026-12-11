@@ -8,6 +8,12 @@ const MIN_VISIBLE = 0.5
 const REACH = 0.04      // in torso lengths: how softly bones blend where they meet
 const FALLOFF = 4
 const LIMB_STRETCH = [0.35, 1.8]
+const CHEST_DEPTH = 0.28      // how far the front stands out, in shoulder widths
+const CHEST_WIDTH = 1.15
+const SWING = 0.035           // how far loose fabric may trail the body, in torso lengths
+const SPRING = [0.9, 0.3]     // pull back to the body, from fitted to loose
+const DAMPING = 0.72
+const CALM = 0.35, PASSES_AT = 0.04   // pose smoothing, and the move (in torso lengths) that gets none
 
 const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1])
@@ -60,7 +66,7 @@ function toTorso(p, pose) {
 
 /**
  * Ties a grid of points to the bones of the pose they were photographed in.
- * @param pose 33 points as [x, y, visibility]
+ * @param pose 33 points as [x, y, visibility, depth]; depth grows away from the camera
  */
 export function bind(points, pose) {
   const size = torsoLength(pose)
@@ -70,25 +76,57 @@ export function bind(points, pose) {
     const sum = raw.reduce((s, w) => s + w, 0)
     return raw.map((w) => w / sum)
   })
-  return { points, pose, limbs, weights }
+  const left = pose[L_SHOULDER], right = pose[R_SHOULDER], top = mid(left, right), hips = mid(pose[L_HIP], pose[R_HIP])
+  const width = dist(left, right), across = [(left[0] - right[0]) / width, (left[1] - right[1]) / width]
+  // how far each point stands out towards the camera, as on a rounded chest
+  const depth = points.map((p, i) => {
+    const u = ((p[0] - top[0]) * across[0] + (p[1] - top[1]) * across[1]) / (width * CHEST_WIDTH / 2)
+    return weights[i][0] * width * CHEST_DEPTH * Math.sqrt(Math.max(0, 1 - u * u))
+  })
+  // shoulders hold the fabric, the hem and sleeves hang free
+  const down = [(hips[0] - top[0]) / size, (hips[1] - top[1]) / size]
+  const loose = points.map((p) => clamp(((p[0] - top[0]) * down[0] + (p[1] - top[1]) * down[1]) / size, 0, 1) ** 1.5)
+  return { points, pose, limbs, weights, depth, loose }
+}
+
+/** Sine of the turn away from the camera: positive when the left shoulder goes back. */
+function turn(pose) {
+  const [a, b] = [pose[R_SHOULDER], pose[L_SHOULDER]], deep = (b[3] ?? 0) - (a[3] ?? 0)
+  return deep / Math.hypot(dist(a, b), deep)
 }
 
 /** Where the bound points are in a new pose. */
-export function bend({ points, pose, limbs, weights }, live) {
+export function bend({ points, pose, limbs, weights, depth }, live) {
   const scale = torsoLength(live) / torsoLength(pose)
   const maps = [torsoAffine(pose, live), ...limbs.map(([a, b]) => limbAffine([pose[a], pose[b]], [live[a], live[b]], scale))]
+  const a = live[R_SHOULDER], b = live[L_SHOULDER], width = dist(a, b)
+  const shift = (turn(live) - turn(pose)) * scale / width, sx = (b[0] - a[0]) * shift, sy = (b[1] - a[1]) * shift
   return points.map((p, i) => {
-    let x = 0, y = 0
+    let x = depth[i] * sx, y = depth[i] * sy
     maps.forEach((m, k) => { const w = weights[i][k], q = apply(m, p); x += w * q[0]; y += w * q[1] })
     return [x, y]
   })
+}
+
+/** Lets loose fabric swing: each point springs to where the body puts it. Returns the next { at, speed }. */
+export function swing(cloth, targets, loose, size) {
+  if (!cloth) return { at: targets, speed: targets.map(() => [0, 0]) }
+  const speed = [], at = targets.map((t, i) => {
+    const k = SPRING[0] + (SPRING[1] - SPRING[0]) * loose[i], reach = SWING * size * loose[i]
+    const v = [0, 1].map((n) => (cloth.speed[i][n] + (t[n] - cloth.at[i][n]) * k) * DAMPING)
+    const off = [cloth.at[i][0] + v[0] - t[0], cloth.at[i][1] + v[1] - t[1]], far = Math.hypot(...off)
+    speed.push(v)
+    const hold = far > reach ? reach / far : 1
+    return [t[0] + off[0] * hold, t[1] + off[1] * hold]
+  })
+  return { at, speed }
 }
 
 /** Steadies a pose: small jitter is damped, a real move passes straight through. */
 export function steady(prev, next, size) {
   if (!prev) return next
   return next.map((p, i) => {
-    const k = clamp(0.25 + dist(p, prev[i]) / (size * 0.08), 0.25, 1)
-    return [prev[i][0] + (p[0] - prev[i][0]) * k, prev[i][1] + (p[1] - prev[i][1]) * k, p[2]]
+    const k = clamp(CALM + dist(p, prev[i]) / (size * PASSES_AT), CALM, 1)
+    return [prev[i][0] + (p[0] - prev[i][0]) * k, prev[i][1] + (p[1] - prev[i][1]) * k, p[2], (prev[i][3] ?? 0) + ((p[3] ?? 0) - (prev[i][3] ?? 0)) * CALM]
   })
 }

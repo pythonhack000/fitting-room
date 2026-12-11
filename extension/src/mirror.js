@@ -2,7 +2,7 @@
 // and bent over the moving body, frame by frame, on this computer.
 import { loadBody } from './mirror/body.js'
 import { makeStage, grid } from './mirror/draw.js'
-import { bind, bend, steady, facesCamera, torsoLength } from './mirror/skin.js'
+import { bind, bend, swing, steady, facesCamera, torsoLength } from './mirror/skin.js'
 import { keepNewPiece, fabric } from './mirror/cloth.js'
 import { CAMERA, cameraFromHost } from './mirror/camera.js'
 import { fetchGarment } from './images.js'
@@ -21,7 +21,7 @@ const HANGER = '<svg viewBox="0 0 84 34" aria-hidden="true"><path d="M42 18v-4c5
 const video = $('camera')
 
 let body, stage, rack = [], me = null, worn = null, wornId = null, busy = false
-let pose = null, opacity = 0
+let pose = null, opacity = 0, cloth = null
 const small = document.createElement('canvas')
 const dressed = new Map()      // garments already fitted to the current picture
 
@@ -46,7 +46,11 @@ function tick() {
     stage.setBodyParts(body.liveParts(small, at))
     const shows = pose && facesCamera(worn.pose, pose)
     opacity = Math.min(1, Math.max(0, opacity + (shows ? FADE : -FADE)))
-    if (pose && opacity > 0) stage.drawGarment(bend(worn, pose), hands(pose), opacity)
+    if (!shows) cloth = null
+    if (pose && opacity > 0) {
+      cloth = swing(cloth, bend(worn, pose), worn.loose, torsoLength(pose))
+      stage.drawGarment(cloth.at, hands(pose), opacity)
+    }
   }
   video.requestVideoFrameCallback(tick)
 }
@@ -120,7 +124,7 @@ async function pick(item) {
   busy = true; renderRail()
   try {
     if (!dressed.has(item.id)) dressed.set(item.id, await withClock(item, () => dress(item)))
-    worn = dressed.get(item.id); wornId = item.id; opacity = 0
+    worn = dressed.get(item.id); wornId = item.id; opacity = 0; cloth = null
     stage.setGarment(worn)
     $('note').hidden = false; $('repose').hidden = false
     say(item.title)

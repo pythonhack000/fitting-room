@@ -17,7 +17,7 @@ async function model(url) {
   return new Uint8Array(await res.arrayBuffer())
 }
 
-const toPixels = (landmarks, w, h) => landmarks.map((l) => [l.x * w, l.y * h, l.visibility ?? 1])
+const toPixels = (landmarks, w, h) => landmarks.map((l) => [l.x * w, l.y * h, l.visibility ?? 1, l.z * w])
 
 export async function loadBody() {
   const local = (file) => chrome.runtime.getURL(`vendor/mediapipe/${file}`)
