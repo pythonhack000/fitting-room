@@ -37,16 +37,34 @@ async function mirrorTicket(item) {
   return chrome.runtime.getURL(`mirror.html?ticket=${id}`)
 }
 
+// Chrome's camera question cannot show on the hidden camera page, so it is asked once in a tab of its own;
+// when the shopper allows, that tab closes, the shop tab comes back and its mirror is told to start.
+async function askForCamera(shopTab) {
+  const tab = await chrome.tabs.create({ url: 'allow-camera.html', active: true })
+  await chrome.storage.session.set({ cameraAsk: { tab: tab.id, shopTab } })
+  return {}
+}
+async function cameraAllowed(askTab) {
+  const { cameraAsk } = await chrome.storage.session.get('cameraAsk')
+  if (!cameraAsk || cameraAsk.tab !== askTab) return {}
+  await chrome.storage.session.set({ cameraAsk: null, cameraAllowed: Date.now() })
+  if (cameraAsk.shopTab !== undefined) await chrome.tabs.update(cameraAsk.shopTab, { active: true }).catch(() => {})
+  await chrome.tabs.remove(askTab).catch(() => {})
+  return {}
+}
+
 // requests come over a port: some Chrome versions lose replies that onMessage sends later
 const handlers = {
   'camera-host': () => cameraHost().then(() => ({ ok: true })),
-  'open-mirror': ({ item }) => mirrorTicket(item).then((url) => ({ url })),
+  'open-mirror': ({ item }) => (item?.imageUrl ? mirrorTicket(item).then((url) => ({ url })) : Promise.reject(new Error('no picture'))),
+  'ask-camera': (msg, sender) => askForCamera(sender.tab?.id),
+  'camera-allowed': (msg, sender) => cameraAllowed(sender.tab?.id),
 }
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== 'ask') return
   port.onMessage.addListener((msg) => {
     const handle = handlers[msg?.type]
-    const done = handle && (msg.type === 'camera-host' || msg.item?.imageUrl) ? handle(msg) : Promise.reject(new Error('bad request'))
+    const done = handle ? handle(msg, port.sender) : Promise.reject(new Error('bad request'))
     done.then((answer) => port.postMessage(answer), () => port.postMessage({})).finally(() => port.disconnect())
   })
 })
@@ -63,7 +81,7 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
 // open tabs, so nobody presses reload on chrome://extensions after every edit. Store copies never do this.
 const WATCHED = ['manifest.json', 'mirror.html', 'mirror.css', 'panel.html', 'src/background.js', 'src/content.js', 'src/detect.js',
   'src/mirror.js', 'src/panel.js', 'src/store.js', 'src/api.js', 'src/mirror/body.js', 'src/mirror/draw.js', 'src/mirror/skin.js',
-  'src/mirror/cloth.js', 'src/mirror/camera.js']
+  'src/mirror/cloth.js', 'src/mirror/camera.js', 'allow-camera.html', 'src/allow-camera.js']
 const unpacked = !('update_url' in chrome.runtime.getManifest())
 
 async function filesStamp() {

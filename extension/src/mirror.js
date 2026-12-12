@@ -210,10 +210,21 @@ async function open() {
     const asked = inShop && rack.find((x) => x.id === inShop.itemId)
     if (asked) pick(asked)
   } catch (e) {
-    if (inShop && e.name === 'NotAllowedError') { chrome.tabs.create({ url: 'mirror.html' }); return say('Allow the camera in the tab that just opened, then press Try on again.') }
+    if (inShop && e.name === 'NotAllowedError') { askForCamera(); return say('Chrome asks for the camera once, in the tab that just opened') }
     $('open').disabled = false; $('open').textContent = CAMERA_ERRORS[e.name] ? 'Try the camera again' : 'Try again'
     say(CAMERA_ERRORS[e.name] || e.message)
   }
+}
+
+// asked once: the tab that asks closes itself after Allow and this mirror starts without another click
+function askForCamera() {
+  $('open').textContent = 'Waiting for the camera'
+  chrome.storage.onChanged.addListener(function started(changes, area) {
+    if (area !== 'session' || !changes.cameraAllowed?.newValue) return
+    chrome.storage.onChanged.removeListener(started)
+    open()
+  })
+  chrome.runtime.connect({ name: 'ask' }).postMessage({ type: 'ask-camera' })
 }
 
 // the outline shows where to sit, as in a video call: head in the oval, shoulders on the lines
