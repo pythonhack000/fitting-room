@@ -6,6 +6,9 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .top button { pointer-events: auto; }
 :focus-visible { outline: 2px solid var(--lamp); outline-offset: 3px; }
 #glass { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+#guide { position: fixed; inset: 0; width: 100%; height: 100%; fill: none; stroke: var(--lamp); stroke-width: .7; stroke-dasharray: 2 1.6; stroke-linecap: round; opacity: .8; pointer-events: none; }
+#guide.fits { stroke-dasharray: none; stroke-width: 1; opacity: 1; }
+#fault { position: fixed; inset: auto 12px 12px; z-index: 3; padding: 10px 12px; border-radius: 8px; background: rgba(22, 19, 15, .9); font-size: 13px; }
 #start { position: fixed; inset: 0; display: grid; align-content: center; justify-items: start; gap: 18px; padding: 0 8vw 12vh; background: var(--ink); z-index: 2; }
 h1 { font: 500 clamp(34px, 5vw, 68px)/1.04 Didot, "Bodoni 72", Georgia, serif; max-width: 15ch; text-wrap: balance; }
 #start p { max-width: 52ch; color: #cdbfa8; }

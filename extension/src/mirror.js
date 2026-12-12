@@ -16,6 +16,7 @@ const EDGE_ROOM = 0.06         // the grid reaches this far past the piece
 const PICTURE_LASTS_MS = 3 * 3600_000   // clothes and light change, so an old picture is taken again
 const HAND_REACH = 0.28        // of a torso length
 const FADE = 0.15
+const GUIDE = { head: [0.04, 0.32], offCentre: 0.15, hips: 0.5 }
 const SIDE_TURN = 0.4          // sine of the turn the side pictures are taken at
 const SIDE_WAIT_MS = 7000
 const SIDE_HOLD_MS = 400
@@ -42,6 +43,8 @@ function tick() {
   const seen = body.livePose(video, at)
   pose = seen && steady(pose, seen, torsoLength(seen))
   stage.drawCamera(video)
+  $('guide').toggleAttribute('hidden', Boolean(worn))
+  if (!worn) $('guide').classList.toggle('fits', fitsGuide(pose, w, h))
   if (worn) {
     const height = Math.round(PARTS_WIDTH * h / w)
     if (small.height !== height) { small.width = PARTS_WIDTH; small.height = height }
@@ -212,13 +215,25 @@ async function open() {
   }
 }
 
+// the outline shows where to stand: head near the top, shoulders in the middle, hips in the picture
+function fitsGuide(p, w, h) {
+  if (!p) return false
+  const [nose, left, right, hipL, hipR] = [0, 11, 12, 23, 24].map((i) => p[i])
+  const centre = (left[0] + right[0]) / 2 / w
+  return nose[1] / h > GUIDE.head[0] && nose[1] / h < GUIDE.head[1] && Math.abs(centre - 0.5) < GUIDE.offCentre && Math.min(hipL[2], hipR[2]) > GUIDE.hips
+}
+
+const showFault = (text) => { $('fault').textContent = text; $('fault').hidden = false }
+addEventListener('error', (e) => showFault(e.message))
+addEventListener('unhandledrejection', (e) => showFault(e.reason?.message || 'The mirror stopped. Close it and press Try on again.'))
+
 // a mirror inside a shop page must show the ticket the extension handed out, or any site could frame it and
 // spend the shopper's credits
 async function shopTicket() {
   if (window === window.top) return null
   const { mirrorTicket } = await chrome.storage.session.get('mirrorTicket')
   await chrome.storage.session.remove('mirrorTicket')
-  if (!mirrorTicket || mirrorTicket.id !== new URLSearchParams(location.search).get('ticket')) { document.body.hidden = true; throw new Error('No ticket for this mirror.') }
+  if (!mirrorTicket || mirrorTicket.id !== new URLSearchParams(location.search).get('ticket')) { $('start').hidden = true; throw new Error('This mirror has expired. Close it and press Try on again.') }
   return mirrorTicket
 }
 const inShop = await shopTicket()

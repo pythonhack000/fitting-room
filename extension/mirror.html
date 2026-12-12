@@ -10,6 +10,10 @@
 <body>
 <video id="camera" playsinline muted hidden></video>
 <canvas id="glass" aria-label="Your camera, mirrored, with the piece you picked"></canvas>
+<svg id="guide" viewBox="0 0 160 90" preserveAspectRatio="xMidYMid meet" aria-hidden="true" hidden>
+  <path d="M80 8c-6.4 0-11 5.2-11 12.4 0 6.8 4.6 13.6 11 13.6s11-6.8 11-13.6C91 13.2 86.4 8 80 8zM72 34.5c-1 2.6-2.6 4-6 4.8l-13 3c-5.6 1.4-8 5-8.6 10.6L42 82M88 34.5c1 2.6 2.6 4 6 4.8l13 3c5.6 1.4 8 5 8.6 10.6L118 82M57 50l2 32M103 50l-2 32"/>
+</svg>
+<p id="fault" role="alert" hidden></p>
 <p id="count" aria-live="assertive"></p>
 
 <div id="wait" hidden><b id="waitTime"></b><p id="waitText" role="status"></p></div>
