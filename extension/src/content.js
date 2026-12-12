@@ -89,6 +89,7 @@
   addEventListener('scroll', () => { if (target) place(target) }, { passive: true })
 
   // the mirror hangs beside the product photo, or over its lower corner when the page has no room
+  const ASK_TRIES = 3, ASK_PAUSE_MS = 400
   const MIRROR_W = 340, MIRROR_H = 453, GAP = 12
   let mirror = null
   function showMirror(url, photo) {
@@ -121,6 +122,16 @@
     document.documentElement.appendChild(box)
   }
 
+  // a sleeping service worker sometimes misses the first message; only a reloaded extension needs a page reload
+  async function ask(msg) {
+    for (let tries = 1; ; tries++) {
+      try { return await chrome.runtime.sendMessage(msg) } catch (err) {
+        if (!chrome.runtime?.id || tries === ASK_TRIES) throw err
+        await new Promise((done) => setTimeout(done, ASK_PAUSE_MS))
+      }
+    }
+  }
+
   btn.addEventListener('click', async (e) => {
     e.preventDefault(); e.stopPropagation()
     if (!target) return
@@ -128,12 +139,12 @@
     const item = detect.garmentFor({ imageUrl, alt: target.alt, page: await pageInfo() })
     try {
       const photo = target.getBoundingClientRect()
-      const { url } = await chrome.runtime.sendMessage({ type: 'open-mirror', item })
+      const { url } = await ask({ type: 'open-mirror', item })
       if (!url) throw new Error('no mirror')
       showMirror(url, photo)
       label.textContent = 'In the mirror'; btn.className = 'done'
     } catch {
-      label.textContent = 'Reload the page'
+      label.textContent = chrome.runtime?.id ? 'Try again' : 'Reload the page'
     }
   })
 })()
