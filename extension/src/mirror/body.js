@@ -1,19 +1,12 @@
 // Finds the body in a picture: where its joints are, and which pixels are clothes, skin or hair.
 import { PoseLandmarker, ImageSegmenter } from '../../vendor/mediapipe/vision_bundle.mjs'
 
-const MODELS = 'https://storage.googleapis.com/mediapipe-models'
-const POSE = `${MODELS}/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task`
-const PARTS = `${MODELS}/image_segmenter/selfie_multiclass_256x256/float32/1/selfie_multiclass_256x256.tflite`
+const POSE = 'pose_landmarker_full.task', PARTS = 'selfie_multiclass_256x256.tflite'
 const HAIR = 1, SKIN = 2, FACE = 3, CLOTHES = 4
 
-async function model(url) {
-  const cache = await caches.open('models')
-  let res = await cache.match(url)
-  if (!res) {
-    res = await fetch(url)
-    if (!res.ok) throw new Error('The mirror could not load. Check your connection and try again.')
-    await cache.put(url, res.clone())
-  }
+async function model(file) {
+  const res = await fetch(chrome.runtime.getURL(`vendor/mediapipe/${file}`))
+  if (!res.ok) throw new Error('The mirror could not load. Reinstall the extension.')
   return new Uint8Array(await res.arrayBuffer())
 }
 
