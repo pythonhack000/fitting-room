@@ -39,5 +39,5 @@ input { accent-color: var(--lamp); }
 .inshop #note { left: 14px; right: auto; bottom: 12px; font-size: 11px; }
 .inshop #start { padding: 24px; gap: 12px; font-size: 13px; }
 .inshop h1 { font-size: 28px; }
-.inshop #wait { bottom: 56px; }
-.inshop #wait b { font-size: 48px; } .inshop #wait p { font-size: 13px; }
+.inshop #wait { bottom: 36px; }
+.inshop #wait b { font-size: 34px; } .inshop #wait p { font-size: 13px; }

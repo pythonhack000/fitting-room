@@ -88,36 +88,42 @@
   host.addEventListener('mouseleave', hideSoon)
   addEventListener('scroll', () => { if (target) place(target) }, { passive: true })
 
-  // the mirror waits in the lower right corner, like a video call, and can be dragged anywhere
-  const MIRROR_W = 300, MIRROR_H = 400, GAP = 16
-  let mirror = null
-  function showMirror(url) {
-    mirror?.remove()
-    mirror = document.createElement('div')
+  // the mirror waits in the lower right corner like a video call: drag it by its top edge, or drop a product photo on it
+  const GAP = 16, DRAG_MIN_PX = 120
+  let mirror = null, dragged = null
+  const mirrorSize = () => { const w = Math.round(Math.min(520, Math.max(320, innerWidth * 0.36))); return [w, Math.round(w * 9 / 16)] }
+
+  function mirrorBox() {
+    if (mirror?.isConnected) return mirror
+    const [w, h] = mirrorSize(), box = document.createElement('div')
     const clamp = (v, max) => Math.min(Math.max(GAP, v), Math.max(GAP, max))
-    const x = innerWidth - MIRROR_W - GAP, y = innerHeight - MIRROR_H - GAP
-    mirror.style.cssText = `all:initial;position:fixed;z-index:2147483646;left:${clamp(x, x)}px;top:${clamp(y, y)}px;width:${MIRROR_W}px;height:${MIRROR_H}px`
-    const inside = mirror.attachShadow({ mode: 'closed' })
+    box.style.cssText = `all:initial;position:fixed;z-index:2147483646;left:${innerWidth - w - GAP}px;top:${innerHeight - h - GAP}px;width:${w}px;height:${h}px`
+    const inside = box.attachShadow({ mode: 'closed' })
     inside.innerHTML = `<style>
       iframe{border:0;width:100%;height:100%;display:block;border-radius:14px;background:#16130f;box-shadow:0 10px 30px rgba(0,0,0,.28)}
       div{position:absolute;inset:0 48px auto 0;height:40px;cursor:grab;touch-action:none} div:active{cursor:grabbing}
       button{all:unset;position:absolute;top:6px;right:6px;width:34px;height:34px;text-align:center;font:24px/32px sans-serif;color:#fff;text-shadow:0 1px 4px #000;cursor:pointer}
       button:focus-visible{outline:2px solid #fff;border-radius:6px}
-    </style><iframe title="Live mirror"></iframe><div></div><button type="button" aria-label="Close the mirror">×</button>`
-    inside.querySelector('iframe').src = url
-    const box = mirror
+      p{all:unset;position:absolute;inset:0;display:none;place-items:center;border-radius:14px;border:2px dashed #faf9f7;background:rgba(22,19,15,.8);color:#faf9f7;font:500 15px/1.4 system-ui,sans-serif}
+      :host(.drop) p{display:grid}
+    </style><iframe title="Live mirror"></iframe><div></div><button type="button" aria-label="Close the mirror">×</button><p>Drop it here to try it on</p>`
+    box.frame = inside.querySelector('iframe')
     inside.querySelector('button').onclick = () => box.remove()
     const bar = inside.querySelector('div')
     bar.onpointerdown = (down) => {
       const { left: l, top: t } = box.getBoundingClientRect()
       bar.setPointerCapture(down.pointerId)
       bar.onpointermove = (e) => {
-        box.style.left = `${clamp(l + e.clientX - down.clientX, innerWidth - MIRROR_W - GAP)}px`
-        box.style.top = `${clamp(t + e.clientY - down.clientY, innerHeight - MIRROR_H - GAP)}px`
+        box.style.left = `${clamp(l + e.clientX - down.clientX, innerWidth - w - GAP)}px`
+        box.style.top = `${clamp(t + e.clientY - down.clientY, innerHeight - h - GAP)}px`
       }
       bar.onpointerup = () => { bar.onpointermove = null }
     }
+    const drop = inside.querySelector('p')
+    drop.ondragover = (e) => e.preventDefault()
+    drop.ondrop = (e) => { e.preventDefault(); const img = dragged; dragged = null; box.classList.remove('drop'); if (img) tryOn(img).catch(() => {}) }
     document.documentElement.appendChild(box)
+    return (mirror = box)
   }
 
   // only a reloaded extension needs a page reload
@@ -130,15 +136,32 @@
     })
   }
 
+  async function tryOn(img) {
+    const imageUrl = new URL(detect.bestFromSrcset(img.srcset, img.currentSrc || img.src), location.href).href
+    const item = detect.garmentFor({ imageUrl, alt: img.alt, page: await pageInfo() })
+    const { url } = await ask({ type: 'open-mirror', item })
+    if (!url) throw new Error('no mirror')
+    mirrorBox().frame.src = url
+  }
+
+  // shops wrap photos in links, so a drag may start on the link around the picture
+  addEventListener('dragstart', (e) => {
+    const img = e.target instanceof HTMLImageElement ? e.target : e.target.querySelector?.('img')
+    if (!img || img.getBoundingClientRect().width < DRAG_MIN_PX) return
+    dragged = img; mirrorBox().classList.add('drop')
+  }, true)
+  addEventListener('dragend', () => {
+    dragged = null
+    if (!mirror) return
+    mirror.classList.remove('drop')
+    if (!mirror.frame.getAttribute('src')) { mirror.remove(); mirror = null }
+  }, true)
+
   btn.addEventListener('click', async (e) => {
     e.preventDefault(); e.stopPropagation()
     if (!target) return
-    const imageUrl = new URL(detect.bestFromSrcset(target.srcset, target.currentSrc || target.src), location.href).href
-    const item = detect.garmentFor({ imageUrl, alt: target.alt, page: await pageInfo() })
     try {
-      const { url } = await ask({ type: 'open-mirror', item })
-      if (!url) throw new Error('no mirror')
-      showMirror(url)
+      await tryOn(target)
       label.textContent = 'In the mirror'; btn.className = 'done'
     } catch {
       label.textContent = chrome.runtime?.id ? 'Try again' : 'Reload the page'
