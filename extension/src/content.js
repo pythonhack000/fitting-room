@@ -88,16 +88,15 @@
   host.addEventListener('mouseleave', hideSoon)
   addEventListener('scroll', () => { if (target) place(target) }, { passive: true })
 
-  // the mirror hangs beside the product photo, or over its lower corner when the page has no room
-  const MIRROR_W = 340, MIRROR_H = 453, GAP = 12
+  // the mirror waits in the lower right corner, like a video call, and can be dragged anywhere
+  const MIRROR_W = 300, MIRROR_H = 400, GAP = 16
   let mirror = null
-  function showMirror(url, photo) {
+  function showMirror(url) {
     mirror?.remove()
     mirror = document.createElement('div')
     const clamp = (v, max) => Math.min(Math.max(GAP, v), Math.max(GAP, max))
-    const right = photo.right + GAP, left = photo.left - GAP - MIRROR_W
-    const x = right + MIRROR_W <= innerWidth - GAP ? right : left >= GAP ? left : photo.right - MIRROR_W
-    mirror.style.cssText = `all:initial;position:fixed;z-index:2147483646;left:${clamp(x, innerWidth - MIRROR_W - GAP)}px;top:${clamp(photo.top, innerHeight - MIRROR_H - GAP)}px;width:${MIRROR_W}px;height:${MIRROR_H}px`
+    const x = innerWidth - MIRROR_W - GAP, y = innerHeight - MIRROR_H - GAP
+    mirror.style.cssText = `all:initial;position:fixed;z-index:2147483646;left:${clamp(x, x)}px;top:${clamp(y, y)}px;width:${MIRROR_W}px;height:${MIRROR_H}px`
     const inside = mirror.attachShadow({ mode: 'closed' })
     inside.innerHTML = `<style>
       iframe{border:0;width:100%;height:100%;display:block;border-radius:14px;background:#16130f;box-shadow:0 10px 30px rgba(0,0,0,.28)}
@@ -137,10 +136,9 @@
     const imageUrl = new URL(detect.bestFromSrcset(target.srcset, target.currentSrc || target.src), location.href).href
     const item = detect.garmentFor({ imageUrl, alt: target.alt, page: await pageInfo() })
     try {
-      const photo = target.getBoundingClientRect()
       const { url } = await ask({ type: 'open-mirror', item })
       if (!url) throw new Error('no mirror')
-      showMirror(url, photo)
+      showMirror(url)
       label.textContent = 'In the mirror'; btn.className = 'done'
     } catch {
       label.textContent = chrome.runtime?.id ? 'Try again' : 'Reload the page'
