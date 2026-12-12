@@ -37,14 +37,18 @@ async function mirrorTicket(item) {
   return chrome.runtime.getURL(`mirror.html?ticket=${id}`)
 }
 
-chrome.runtime.onMessage.addListener((msg, sender, reply) => {
-  if (msg?.type === 'camera-host') { cameraHost().then(() => reply({ ok: true }), () => reply({ ok: false })); return true }
-  if (msg?.type === 'open-mirror' && msg.item?.imageUrl) { mirrorTicket(msg.item).then((url) => reply({ url }), () => reply({})); return true }
-  if (msg?.type !== 'add-item' || !msg.item?.imageUrl) return false
-  const tabId = sender.tab?.id
-  if (tabId !== undefined) openPanel(tabId)    // first, while the click still counts as a user action
-  addToRack(msg.item, msg.tryNow).then(() => reply({ ok: true }), () => reply({ ok: false }))
-  return true
+// requests come over a port: some Chrome versions lose replies that onMessage sends later
+const handlers = {
+  'camera-host': () => cameraHost().then(() => ({ ok: true })),
+  'open-mirror': ({ item }) => mirrorTicket(item).then((url) => ({ url })),
+}
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name !== 'ask') return
+  port.onMessage.addListener((msg) => {
+    const handle = handlers[msg?.type]
+    const done = handle && (msg.type === 'camera-host' || msg.item?.imageUrl) ? handle(msg) : Promise.reject(new Error('bad request'))
+    done.then((answer) => port.postMessage(answer), () => port.postMessage({})).finally(() => port.disconnect())
+  })
 })
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {

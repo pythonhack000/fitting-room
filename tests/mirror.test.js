@@ -66,3 +66,11 @@ test('the mirror shows the picture nearest the turn and only briefly two at once
   assert.deepEqual(both.map(([v]) => v), [front, right])
   assert.ok(Math.abs(both[1][1] - 0.5) < 1e-9)
 })
+
+test('lying down or hips out of the picture hides the piece', () => {
+  const lying = pose.map(([x, y, v]) => [400 - y, x, v])
+  assert.equal(facesCamera(pose, lying), false)
+  const cut = pose.map((p, i) => (i === 23 || i === 24 ? [p[0], p[1], 0.1] : p))
+  assert.equal(facesCamera(pose, cut), false)
+  assert.equal(facesCamera(pose, pose), true)
+})

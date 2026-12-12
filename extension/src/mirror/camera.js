@@ -2,7 +2,12 @@ export const CAMERA = { video: { width: { ideal: 1280 }, height: { ideal: 720 } 
 
 /** The camera as a stream, for a mirror inside a shop page. Rejects with the camera's own error name. */
 export async function cameraFromHost() {
-  await chrome.runtime.sendMessage({ type: 'camera-host' })
+  await new Promise((done, fail) => {
+    const port = chrome.runtime.connect({ name: 'ask' })
+    port.onMessage.addListener((answer) => (answer.ok ? done() : fail(new Error('The camera did not start.'))))
+    port.onDisconnect.addListener(() => fail(new Error('The camera did not start.')))
+    port.postMessage({ type: 'camera-host' })
+  })
   return new Promise((resolve, reject) => {
     const port = chrome.runtime.connect({ name: 'mirror-camera' }), link = new RTCPeerConnection()
     const fail = (name) => { link.close(); reject(Object.assign(new Error('The camera did not answer.'), { name })) }

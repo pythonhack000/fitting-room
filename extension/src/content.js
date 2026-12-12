@@ -89,7 +89,6 @@
   addEventListener('scroll', () => { if (target) place(target) }, { passive: true })
 
   // the mirror hangs beside the product photo, or over its lower corner when the page has no room
-  const ASK_TRIES = 3, ASK_PAUSE_MS = 400
   const MIRROR_W = 340, MIRROR_H = 453, GAP = 12
   let mirror = null
   function showMirror(url, photo) {
@@ -122,14 +121,14 @@
     document.documentElement.appendChild(box)
   }
 
-  // a sleeping service worker sometimes misses the first message; only a reloaded extension needs a page reload
-  async function ask(msg) {
-    for (let tries = 1; ; tries++) {
-      try { return await chrome.runtime.sendMessage(msg) } catch (err) {
-        if (!chrome.runtime?.id || tries === ASK_TRIES) throw err
-        await new Promise((done) => setTimeout(done, ASK_PAUSE_MS))
-      }
-    }
+  // only a reloaded extension needs a page reload
+  function ask(msg) {
+    return new Promise((answer, fail) => {
+      const port = chrome.runtime.connect({ name: 'ask' })
+      port.onMessage.addListener(answer)
+      port.onDisconnect.addListener(() => fail(new Error('no answer')))
+      port.postMessage(msg)
+    })
   }
 
   btn.addEventListener('click', async (e) => {

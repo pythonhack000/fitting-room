@@ -28,6 +28,8 @@ input { accent-color: var(--lamp); }
 #rail button:disabled { opacity: .45; cursor: default; transform: none; }
 #rail p { align-self: center; padding-top: 20px; max-width: 46ch; }
 #note { position: fixed; right: 24px; bottom: 176px; font-size: 13px; text-shadow: 0 1px 3px rgba(0, 0, 0, .7); }
+#hint { position: fixed; left: 50%; top: 45%; transform: translateX(-50%); margin: 0; padding: 8px 14px; border-radius: 8px; background: rgba(22, 19, 15, .72); font-size: 15px; text-align: center; }
+.inshop #hint { font-size: 12px; width: 80%; }
 @media (prefers-reduced-motion: reduce) { #rail button { transition: none; } #rail button:hover { transform: none; } }
 
 /* the small mirror beside a product */

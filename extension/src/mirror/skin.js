@@ -8,6 +8,8 @@ const MIN_VISIBLE = 0.5
 const REACH = 0.04      // in torso lengths: how softly bones blend where they meet
 const FALLOFF = 4
 const LIMB_STRETCH = [0.35, 1.8]
+const MAX_LEAN = 0.6          // radians the torso may lean away from the dressed picture before the piece hides
+const HIPS_SEEN = 0.5
 const CHEST_DEPTH = 0.28      // how far the front stands out, in shoulder widths
 const CHEST_WIDTH = 1.15
 const SWING = 0.035           // how far loose fabric may trail the body, in torso lengths
@@ -39,7 +41,9 @@ export function torsoAffine(from, to) {
 export function facesCamera(from, to) {
   const t = torsoAffine(from, to)
   const width = (p) => dist(p[L_SHOULDER], p[R_SHOULDER]) / torsoLength(p)
-  return t[0] * t[3] - t[1] * t[2] > 0 && width(to) > 0.35 * width(from)
+  const down = (p) => { const a = mid(p[L_SHOULDER], p[R_SHOULDER]), b = mid(p[L_HIP], p[R_HIP]); return Math.atan2(b[0] - a[0], b[1] - a[1]) }
+  const lean = Math.abs(down(to) - down(from)), hipsSeen = Math.min(to[L_HIP][2], to[R_HIP][2]) > HIPS_SEEN
+  return t[0] * t[3] - t[1] * t[2] > 0 && width(to) > 0.35 * width(from) && Math.min(lean, 2 * Math.PI - lean) < MAX_LEAN && hipsSeen
 }
 
 // along the bone it stretches with the bone; across it, it keeps the body's scale

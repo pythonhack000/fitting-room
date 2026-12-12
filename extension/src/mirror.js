@@ -50,12 +50,13 @@ function tick() {
     const shown = pose ? blend(worn, turn(pose)) : []
     const shows = pose && shown.some(([view]) => facesCamera(view.pose, pose))
     opacity = Math.min(1, Math.max(0, opacity + (shows ? FADE : -FADE)))
+    $('hint').hidden = Boolean(shows)
     for (const view of worn) if (!shows || !shown.some(([v]) => v === view)) view.hang = null
     if (opacity > 0) for (const [view, strength] of shown) {
       view.hang = swing(view.hang, bend(view, pose), view.loose, torsoLength(pose))
       stage.drawGarment(view.drawn, view.hang.at, hands(pose), opacity * strength)
     }
-  }
+  } else $('hint').hidden = true
   video.requestVideoFrameCallback(tick)
 }
 
