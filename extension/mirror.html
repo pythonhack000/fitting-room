@@ -11,7 +11,7 @@
 <video id="camera" playsinline muted hidden></video>
 <canvas id="glass" aria-label="Your camera, mirrored, with the piece you picked"></canvas>
 <svg id="guide" viewBox="0 0 160 90" preserveAspectRatio="xMidYMid meet" aria-hidden="true" hidden>
-  <path d="M80 8c-6.4 0-11 5.2-11 12.4 0 6.8 4.6 13.6 11 13.6s11-6.8 11-13.6C91 13.2 86.4 8 80 8zM72 34.5c-1 2.6-2.6 4-6 4.8l-13 3c-5.6 1.4-8 5-8.6 10.6L42 82M88 34.5c1 2.6 2.6 4 6 4.8l13 3c5.6 1.4 8 5 8.6 10.6L118 82M57 50l2 32M103 50l-2 32"/>
+  <path d="M80 14c-8.2 0-14 6.6-14 15.4 0 8.6 5.8 17.6 14 17.6s14-9 14-17.6C94 20.6 88.2 14 80 14zM70 46c-1 4-3.6 6-9 7.4L44 58c-7 2-10.4 6.4-11.6 14L30 90M90 46c1 4 3.6 6 9 7.4L116 58c7 2 10.4 6.4 11.6 14L130 90"/>
 </svg>
 <p id="fault" role="alert" hidden></p>
 <p id="count" aria-live="assertive"></p>
@@ -19,7 +19,7 @@
 <div id="wait" hidden><b id="waitTime"></b><p id="waitText" role="status"></p></div>
 
 <section id="start">
-  <h1>Stand back until your hips are in the picture</h1>
+  <h1>Sit like you would for a video call</h1>
   <p>The mirror takes three pictures of you, facing it and turned to each side, and has Clothsy AI dress them. After that the piece follows you as you move. A new piece costs up to three credits; the video itself never leaves this computer.</p>
   <label><input type="checkbox" id="consent"> I am 18+ and agree my picture is used to make try-ons.</label>
   <button type="button" id="open">Turn on the camera</button>
@@ -30,7 +30,7 @@
   <button type="button" id="repose" hidden>New picture of me</button>
 </div>
 <nav id="rail" aria-label="Pieces on your rack"></nav>
-<p id="hint" hidden>Stand up facing the mirror, hips in the picture</p>
+<p id="hint" hidden>Face the mirror, head and shoulders in the outline</p>
 <p id="note" hidden>AI-generated, real fit may differ</p>
 <script type="module" src="src/mirror.js"></script>
 </body>

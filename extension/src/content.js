@@ -1,8 +1,10 @@
 // Runs on every page: when the pointer rests on a product photo, a small "Try on" button appears on it.
 // Content scripts cannot be modules, so the detection code is imported dynamically.
 (async () => {
-  if (window.__fittingRoom) return
-  window.__fittingRoom = true
+  // a copy injected again after the extension reloads replaces the old one, which goes quiet
+  const alive = () => Boolean(chrome.runtime?.id)
+  if (window.__fittingRoom?.alive()) return
+  window.__fittingRoom = { alive }
   const detect = await import(chrome.runtime.getURL('src/detect.js'))
   const sizes = await import(chrome.runtime.getURL('src/sizes.js'))
   const HIDE_AFTER_MS = 900
@@ -51,7 +53,10 @@
   }
 
   // the button lives in a closed shadow root so shop CSS cannot restyle it
+  // a copy left behind by an earlier version of the extension steps aside for this one
+  document.querySelectorAll('[data-fitting-room]').forEach((old) => old.remove())
   const host = document.createElement('div')
+  host.dataset.fittingRoom = ''
   host.style.cssText = 'position:fixed;z-index:2147483647;top:0;left:0;display:none'
   const root = host.attachShadow({ mode: 'closed' })
   root.innerHTML = `<style>
@@ -75,6 +80,7 @@
   const imageAt = (x, y) => document.elementsFromPoint(x, y).find((el) => el instanceof HTMLImageElement && scoreOf(el) > 0) || null
   let lastMove = 0
   document.addEventListener('mousemove', (e) => {
+    if (!alive()) return
     if (e.timeStamp - lastMove < 120) return
     lastMove = e.timeStamp
     if (host.contains(e.target)) return
@@ -146,6 +152,7 @@
 
   // shops wrap photos in links, so a drag may start on the link around the picture
   addEventListener('dragstart', (e) => {
+    if (!alive()) return
     const img = e.target instanceof HTMLImageElement ? e.target : e.target.querySelector?.('img')
     if (!img || img.getBoundingClientRect().width < DRAG_MIN_PX) return
     dragged = img; mirrorBox().classList.add('drop')

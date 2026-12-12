@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { apply, torsoAffine, facesCamera, bind, bend, blend, swing, steady } from '../extension/src/mirror/skin.js'
+import { apply, torsoAffine, facesCamera, fillHips, bind, bend, blend, swing, steady } from '../extension/src/mirror/skin.js'
 
 // a person facing the camera: their left shoulder is on the right of the picture
 const JOINTS = { 11: [300, 100], 12: [200, 100], 13: [340, 180], 14: [160, 180], 15: [350, 260], 16: [150, 260], 23: [280, 300], 24: [220, 300] }
@@ -67,10 +67,17 @@ test('the mirror shows the picture nearest the turn and only briefly two at once
   assert.ok(Math.abs(both[1][1] - 0.5) < 1e-9)
 })
 
-test('lying down or hips out of the picture hides the piece', () => {
+test('lying down hides the piece', () => {
   const lying = pose.map(([x, y, v]) => [400 - y, x, v])
   assert.equal(facesCamera(pose, lying), false)
-  const cut = pose.map((p, i) => (i === 23 || i === 24 ? [p[0], p[1], 0.1] : p))
-  assert.equal(facesCamera(pose, cut), false)
   assert.equal(facesCamera(pose, pose), true)
+})
+
+test('hips under the desk are put back where the reference pose has them, moved with the shoulders', () => {
+  const live = pose.map(([x, y, v], i) => (i === 23 || i === 24 ? [x, y, 0.1] : [x + 30, y + 10, v]))
+  const filled = fillHips(live, pose)
+  for (const i of [23, 24]) {
+    assert.ok(Math.abs(filled[i][0] - (pose[i][0] + 30)) < 1e-6 && Math.abs(filled[i][1] - (pose[i][1] + 10)) < 1e-6, `hip ${i} at ${filled[i]}`)
+  }
+  assert.equal(fillHips(pose, pose), pose)
 })

@@ -42,8 +42,24 @@ export function facesCamera(from, to) {
   const t = torsoAffine(from, to)
   const width = (p) => dist(p[L_SHOULDER], p[R_SHOULDER]) / torsoLength(p)
   const down = (p) => { const a = mid(p[L_SHOULDER], p[R_SHOULDER]), b = mid(p[L_HIP], p[R_HIP]); return Math.atan2(b[0] - a[0], b[1] - a[1]) }
-  const lean = Math.abs(down(to) - down(from)), hipsSeen = Math.min(to[L_HIP][2], to[R_HIP][2]) > HIPS_SEEN
-  return t[0] * t[3] - t[1] * t[2] > 0 && width(to) > 0.35 * width(from) && Math.min(lean, 2 * Math.PI - lean) < MAX_LEAN && hipsSeen
+  const lean = Math.abs(down(to) - down(from))
+  return t[0] * t[3] - t[1] * t[2] > 0 && width(to) > 0.35 * width(from) && Math.min(lean, 2 * Math.PI - lean) < MAX_LEAN
+}
+
+/**
+ * At a laptop the hips are usually under the desk. Then they are put where the reference pose has them,
+ * measured from the shoulders, so the torso keeps its shape.
+ */
+export function fillHips(pose, ref) {
+  if (Math.min(pose[L_HIP][2], pose[R_HIP][2]) > HIPS_SEEN) return pose
+  const toFrame = (p) => {
+    const a = p[R_SHOULDER], b = p[L_SHOULDER], w = dist(a, b) || 1
+    return { o: mid(a, b), u: [(b[0] - a[0]) / w, (b[1] - a[1]) / w], w }
+  }
+  const r = toFrame(ref), l = toFrame(pose)
+  const local = (q) => { const dx = q[0] - r.o[0], dy = q[1] - r.o[1]; return [(dx * r.u[0] + dy * r.u[1]) / r.w, (-dx * r.u[1] + dy * r.u[0]) / r.w] }
+  const place = ([x, y]) => [l.o[0] + (x * l.u[0] - y * l.u[1]) * l.w, l.o[1] + (x * l.u[1] + y * l.u[0]) * l.w]
+  return pose.map((p, i) => (i === L_HIP || i === R_HIP ? [...place(local(ref[i])), 1, p[3]] : p))
 }
 
 // along the bone it stretches with the bone; across it, it keeps the body's scale

@@ -58,3 +58,32 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   try { shop = new URL(info.pageUrl || tab?.url || '').hostname.replace(/^www\./, '') } catch { /* page without a URL */ }
   addToRack({ imageUrl: info.srcUrl, title: (tab?.title || 'Garment').slice(0, 120), price: null, shop, pageUrl: info.pageUrl || tab?.url || '' }, true)
 })
+
+// An unpacked copy (a developer's) reloads itself when its files change and puts the new page script into
+// open tabs, so nobody presses reload on chrome://extensions after every edit. Store copies never do this.
+const WATCHED = ['manifest.json', 'mirror.html', 'mirror.css', 'panel.html', 'src/background.js', 'src/content.js', 'src/detect.js',
+  'src/mirror.js', 'src/panel.js', 'src/store.js', 'src/api.js', 'src/mirror/body.js', 'src/mirror/draw.js', 'src/mirror/skin.js',
+  'src/mirror/cloth.js', 'src/mirror/camera.js']
+const unpacked = !('update_url' in chrome.runtime.getManifest())
+
+async function filesStamp() {
+  const texts = await Promise.all(WATCHED.map((f) => fetch(chrome.runtime.getURL(f), { cache: 'no-store' }).then((r) => (r.ok ? r.text() : ''))))
+  const hash = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(texts.join('\0')))
+  return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+if (unpacked) {
+  chrome.alarms.create('files', { periodInMinutes: 2 / 60 })
+  chrome.alarms.onAlarm.addListener(async ({ name }) => {
+    if (name !== 'files') return
+    const now = await filesStamp(), { filesStamp: was } = await chrome.storage.session.get('filesStamp')
+    if (!was) return chrome.storage.session.set({ filesStamp: now })
+    if (now !== was) { await chrome.storage.session.set({ filesStamp: now }); chrome.runtime.reload() }
+  })
+  chrome.runtime.onInstalled.addListener(async ({ reason }) => {
+    if (reason !== 'update') return
+    for (const tab of await chrome.tabs.query({ url: ['http://*/*', 'https://*/*'] })) {
+      chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['src/content.js'] }).catch(() => {})
+    }
+  })
+}

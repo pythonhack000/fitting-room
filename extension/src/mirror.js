@@ -2,7 +2,7 @@
 // out of the results and bent over the moving body, frame by frame, on this computer.
 import { loadBody } from './mirror/body.js'
 import { makeStage, grid } from './mirror/draw.js'
-import { bind, bend, blend, swing, steady, turn, facesCamera, torsoLength } from './mirror/skin.js'
+import { bind, bend, blend, swing, steady, turn, facesCamera, fillHips, torsoLength } from './mirror/skin.js'
 import { keepNewPiece, fabric } from './mirror/cloth.js'
 import { CAMERA, cameraFromHost } from './mirror/camera.js'
 import { fetchGarment } from './images.js'
@@ -16,7 +16,7 @@ const EDGE_ROOM = 0.06         // the grid reaches this far past the piece
 const PICTURE_LASTS_MS = 3 * 3600_000   // clothes and light change, so an old picture is taken again
 const HAND_REACH = 0.28        // of a torso length
 const FADE = 0.15
-const GUIDE = { head: [0.04, 0.32], offCentre: 0.15, hips: 0.5 }
+const GUIDE = { head: [0.15, 0.5], offCentre: 0.12, shoulders: [0.25, 0.6] }
 const SIDE_TURN = 0.4          // sine of the turn the side pictures are taken at
 const SIDE_WAIT_MS = 7000
 const SIDE_HOLD_MS = 400
@@ -50,14 +50,15 @@ function tick() {
     if (small.height !== height) { small.width = PARTS_WIDTH; small.height = height }
     small.getContext('2d').drawImage(video, 0, 0, small.width, small.height)
     stage.setBodyParts(body.liveParts(small, at))
-    const shown = pose ? blend(worn, turn(pose)) : []
-    const shows = pose && shown.some(([view]) => facesCamera(view.pose, pose))
+    const live = pose && fillHips(pose, worn[0].pose)
+    const shown = live ? blend(worn, turn(live)) : []
+    const shows = live && shown.some(([view]) => facesCamera(view.pose, live))
     opacity = Math.min(1, Math.max(0, opacity + (shows ? FADE : -FADE)))
     $('hint').hidden = Boolean(shows)
     for (const view of worn) if (!shows || !shown.some(([v]) => v === view)) view.hang = null
     if (opacity > 0) for (const [view, strength] of shown) {
-      view.hang = swing(view.hang, bend(view, pose), view.loose, torsoLength(pose))
-      stage.drawGarment(view.drawn, view.hang.at, hands(pose), opacity * strength)
+      view.hang = swing(view.hang, bend(view, live), view.loose, torsoLength(live))
+      stage.drawGarment(view.drawn, view.hang.at, hands(live), opacity * strength)
     }
   } else $('hint').hidden = true
   video.requestVideoFrameCallback(tick)
@@ -87,7 +88,7 @@ async function takePictures() {
   say('Face the camera, arms a little away from your sides')
   for (let s = COUNTDOWN_S; s > 0; s--) { $('count').textContent = s; await wait(1000) }
   $('count').textContent = ''
-  if (!pose) throw new Error('Nobody in the picture. Step back so your head and hips both show.')
+  if (!pose) throw new Error('Nobody in the picture. Sit so your head and shoulders show.')
   const front = await snap()
   const left = await snapTurned(1, 'Now turn a little to your left and hold it')
   const right = await snapTurned(-1, 'And a little to your right')
@@ -215,12 +216,12 @@ async function open() {
   }
 }
 
-// the outline shows where to stand: head near the top, shoulders in the middle, hips in the picture
+// the outline shows where to sit, as in a video call: head in the oval, shoulders on the lines
 function fitsGuide(p, w, h) {
   if (!p) return false
-  const [nose, left, right, hipL, hipR] = [0, 11, 12, 23, 24].map((i) => p[i])
-  const centre = (left[0] + right[0]) / 2 / w
-  return nose[1] / h > GUIDE.head[0] && nose[1] / h < GUIDE.head[1] && Math.abs(centre - 0.5) < GUIDE.offCentre && Math.min(hipL[2], hipR[2]) > GUIDE.hips
+  const [nose, left, right] = [0, 11, 12].map((i) => p[i])
+  const centre = (left[0] + right[0]) / 2 / w, shoulders = Math.abs(left[0] - right[0]) / w
+  return nose[1] / h > GUIDE.head[0] && nose[1] / h < GUIDE.head[1] && Math.abs(centre - 0.5) < GUIDE.offCentre && shoulders > GUIDE.shoulders[0] && shoulders < GUIDE.shoulders[1]
 }
 
 const showFault = (text) => { $('fault').textContent = text; $('fault').hidden = false }
