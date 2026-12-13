@@ -12,9 +12,12 @@ Track: Try-On Commerce.
 - **Try on from any shop.** A small button appears on product photos on any site. Right-click any image and
   choose *Try this on* as a fallback. The extension reads the product name and price from the page's
   structured data when the shop provides it.
-- **Live mirror.** Press **Try on** and a small mirror opens beside the product photo. Clothsy dresses pictures of you from the front and both sides, the
-  extension cuts the clothes out of the results and bends them over your moving body at camera speed. The video
-  stays on your computer. It shows the front only: turn around and the piece fades out.
+- **Live mirror.** Press **Try on** and a small mirror docks in the corner of the shop page, showing you
+  through the webcam with an outline of where to sit. Drag any other product photo from the page into it to
+  switch pieces. Clothsy dresses pictures of you from the front and both sides, the extension cuts the clothes
+  out of the results and bends them over your moving body at camera speed. Head and shoulders are enough, so
+  it works sitting at a laptop. The video stays on your computer. It shows the front only: turn around and the
+  piece fades out. Chrome asks for the camera once, in a tab that closes itself after *Allow*.
 - **Outfits across stores.** Pick a top from one shop and trousers from another; the fitting room puts the
   first piece on your photo and every next piece on the previous result.
 - **Side by side.** Pick up to four pieces and see them on you next to each other, with shop and price.
@@ -59,6 +62,7 @@ The mirror has its own check, which needs a recording of one person facing the c
 `node tests/e2e/mirror.mjs camera.mjpeg`.
 
 Load the extension: `chrome://extensions`, Developer mode, *Load unpacked*, pick the `extension/` folder.
+An unpacked copy reloads itself when its files change, so there is no need to press reload while editing.
 It talks to the hosted server at `https://fitting-room.pythonhack000.workers.dev`. To use your local
 server instead, set `serverUrl` to `http://127.0.0.1:8787` and `appToken` to `dev-token` in `extension/config.js`.
 
